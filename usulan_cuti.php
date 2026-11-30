@@ -231,12 +231,12 @@ include 'layout_header.php';
         ?>
         <div class="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 overflow-y-auto print:hidden">
             <div class="bg-white w-full max-w-4xl rounded-2xl shadow-2xl overflow-hidden my-6">
-                <div class="bg-[#006838] text-white px-6 py-4 flex justify-between items-center border-b-4 border-[#D4AF37]">
-                    <div>
+                <div class="bg-[#006838] text-white px-6 py-4 flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between border-b-4 border-[#D4AF37]">
+                    <div class="min-w-0">
                         <h3 class="font-bold text-base">Preview Dokumen PDF Surat Permohonan Cuti</h3>
-                        <div class="text-xs text-emerald-100 font-mono"><?= e($pdfPreview['dokumen_pdf'] ?: 'Surat_Permohonan_Cuti.pdf') ?></div>
+                        <div class="text-xs text-emerald-100 font-mono break-all"><?= e($pdfPreview['dokumen_pdf'] ?: 'Surat_Permohonan_Cuti.pdf') ?></div>
                     </div>
-                    <div class="flex items-center space-x-2">
+                    <div class="flex flex-wrap items-center gap-2">
                         <?php if ($hasRealPdf): ?>
                             <button type="button" onclick='printPdfDocument(<?= json_encode($pdfDownloadHref, JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP) ?>)' class="px-3.5 py-1.5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl text-xs font-bold">Cetak Dokumen</button>
                             <a href="<?= e($pdfDownloadHref) ?>" download="<?= e($safePdfFile ?: 'Surat_Permohonan_Cuti.pdf') ?>" class="px-3.5 py-1.5 bg-[#D4AF37] hover:bg-amber-500 text-gray-900 rounded-xl text-xs font-bold">Unduh PDF</a>
@@ -270,9 +270,9 @@ include 'layout_header.php';
         </div>
     <?php endif; ?>
 
-    <form method="GET" class="bg-white p-4 rounded-2xl shadow-sm border border-gray-200 flex gap-3">
+    <form method="GET" class="bg-white p-4 rounded-2xl shadow-sm border border-gray-200 flex flex-wrap gap-3">
         <input type="hidden" name="page" value="1">
-        <input type="text" name="q" value="<?= e($search) ?>" placeholder="Cari berdasarkan nama pegawai, NIP, atau jenis cuti..." class="flex-1 px-4 py-2 rounded-xl border text-sm">
+        <input type="text" name="q" value="<?= e($search) ?>" placeholder="Cari berdasarkan nama pegawai, NIP, atau jenis cuti..." class="flex-1 min-w-0 px-4 py-2 rounded-xl border text-sm">
         <select name="per_page" onchange="this.form.submit()" class="px-3 py-2 rounded-xl border border-gray-300 text-xs text-gray-700 bg-white" title="Jumlah baris per halaman">
             <?php foreach ([30, 50, 100] as $optionPerPage): ?>
                 <option value="<?= $optionPerPage ?>" <?= $perPage === $optionPerPage ? 'selected' : '' ?>><?= $optionPerPage ?> Baris</option>
@@ -447,8 +447,8 @@ include 'layout_header.php';
 </div>
 
 <!-- Modal Verifikasi -->
-<div id="cetakBlockedModal" class="<?= isset($_GET['cetak_blocked']) ? 'flex' : 'hidden' ?> fixed inset-0 z-50 bg-black/50 items-center justify-center p-4">
-    <div class="bg-white w-full max-w-md rounded-2xl shadow-xl overflow-hidden">
+<div id="cetakBlockedModal" class="<?= isset($_GET['cetak_blocked']) ? 'flex' : 'hidden' ?> fixed inset-0 z-50 bg-black/50 items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white w-full max-w-md rounded-2xl shadow-xl overflow-hidden my-auto">
         <div class="bg-[#006838] text-white px-6 py-4 border-b-4 border-[#D4AF37]">
             <h3 class="font-bold text-base">Cetak Form Tidak Dapat Dilakukan</h3>
         </div>
@@ -462,8 +462,8 @@ include 'layout_header.php';
 </div>
 
 <!-- Modal Verifikasi -->
-<div id="verifyModal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-    <div class="bg-white w-full max-w-md rounded-2xl shadow-xl overflow-hidden">
+<div id="verifyModal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white w-full max-w-md rounded-2xl shadow-xl overflow-hidden my-auto">
         <div class="bg-[#006838] text-white px-6 py-4 flex justify-between items-center border-b-4 border-[#D4AF37]">
             <h3 id="verifyModalTitle" class="font-bold text-base">Verifikasi</h3>
             <button type="button" onclick="document.getElementById('verifyModal').classList.add('hidden')" class="text-white font-bold">&times;</button>

@@ -101,8 +101,8 @@ include 'layout_header.php';
     </div>
 
     <!-- Modal Tambah Hari Libur Nasional -->
-    <div id="holidayModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 backdrop-blur-[1px] p-4" onclick="if(event.target === this) closeHolidayModal()">
-        <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden">
+    <div id="holidayModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 backdrop-blur-[1px] p-4 overflow-y-auto" onclick="if(event.target === this) closeHolidayModal()">
+        <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden my-auto">
             <!-- Header Hijau dengan Aksen Garis Bawah Kuning -->
             <div class="bg-[#006838] px-6 py-4 flex items-center justify-between border-b-2 border-amber-400">
                 <h3 class="text-white font-bold text-base">Tambah Hari Libur Nasional</h3>

@@ -70,22 +70,33 @@ if ($role === 'superadmin') {
             }
         }
     </style>
+    <script>
+        function toggleMobileNav() {
+            const nav = document.getElementById('mainSidebar');
+            const btn = document.getElementById('mobileNavToggle');
+            if (!nav || !btn) return;
+            const willOpen = nav.classList.contains('hidden');
+            nav.classList.toggle('hidden', !willOpen);
+            nav.classList.toggle('flex', willOpen);
+            btn.setAttribute('aria-expanded', String(willOpen));
+        }
+    </script>
 </head>
 <body class="app-background min-h-screen flex flex-col font-sans text-gray-900">
 <header class="relative overflow-hidden bg-gradient-to-r from-[#005a30] via-[#006838] to-[#004f2a] text-white shadow-lg sticky top-0 z-40 border-b-4 border-[#D4AF37] print:hidden">
-    <div class="relative w-full px-4 sm:px-6 h-20 flex justify-between items-center gap-4">
-        <div class="flex items-center space-x-3 shrink-0">
-            <div class="bg-white/95 p-1 rounded-full shadow-md flex items-center justify-center w-12 h-12 border border-[#D4AF37]/60 shrink-0 overflow-hidden">
+    <div class="relative w-full px-4 sm:px-6 min-h-[4rem] sm:h-20 py-2 sm:py-0 flex justify-between items-center gap-2 sm:gap-4">
+        <div class="flex items-center space-x-2 sm:space-x-3 min-w-0">
+            <div class="bg-white/95 p-1 rounded-full shadow-md flex items-center justify-center w-9 h-9 sm:w-12 sm:h-12 border border-[#D4AF37]/60 shrink-0 overflow-hidden">
                 <img
                     src="<?= file_exists(__DIR__ . '/assets/logo-kemenag.jpg') ? 'assets/logo-kemenag.jpg' : (file_exists(__DIR__ . '/logo-kemenag.jpg') ? 'logo-kemenag.jpg' : 'assets/logo-kemenag.png') ?>"
                     alt="Logo Kementerian Agama"
                     class="w-full h-full object-contain"
                 >
             </div>
-            <div class="leading-tight">
-                <div class="text-[11px] uppercase tracking-wider text-[#D4AF37] font-semibold">Kementerian Agama Republik Indonesia</div>
-                <h1 class="text-base sm:text-lg font-bold tracking-tight">Kantor Kementerian Agama Kabupaten Lebak</h1>
-                <div class="text-xs text-emerald-100 italic">SICANTIK - Sistem Informasi Cuti ASN Terpadu Kemenag Lebak</div>
+            <div class="leading-tight min-w-0">
+                <div class="hidden sm:block text-[11px] uppercase tracking-wider text-[#D4AF37] font-semibold">Kementerian Agama Republik Indonesia</div>
+                <h1 class="text-xs sm:text-lg font-bold tracking-tight leading-tight">Kantor Kementerian Agama Kabupaten Lebak</h1>
+                <div class="hidden sm:block text-xs text-emerald-100 italic">SICANTIK - Sistem Informasi Cuti ASN Terpadu Kemenag Lebak</div>
             </div>
         </div>
 
@@ -110,7 +121,12 @@ if ($role === 'superadmin') {
             </div>
         </div>
 
-        <div class="flex items-center space-x-3 shrink-0">
+        <div class="flex items-center space-x-2 sm:space-x-3 shrink-0">
+            <button type="button" id="mobileNavToggle" onclick="toggleMobileNav()" aria-label="Buka menu navigasi" aria-controls="mainSidebar" aria-expanded="false" class="md:hidden p-2 rounded-xl border border-emerald-200/70 bg-white/10 text-white hover:bg-white/20 transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/>
+                </svg>
+            </button>
             <div class="hidden sm:block text-right">
                 <div class="text-xs font-bold"><?= e($currentUser['nama_lengkap']) ?></div>
                 <div class="text-[11px] text-amber-300 uppercase font-semibold"><?= e($role) ?></div>
@@ -123,20 +139,25 @@ if ($role === 'superadmin') {
 </header>
 
     <div class="flex-1 flex flex-col md:flex-row">
-        <aside class="w-full md:w-64 bg-white shadow-md md:min-h-[calc(100vh-5rem)] flex flex-col border-r border-gray-200 print:hidden">
-            <div class="p-4 bg-emerald-50 border-b border-emerald-100">
+        <aside id="mainSidebar" class="hidden md:flex w-full md:w-64 bg-white shadow-md md:min-h-[calc(100vh-5rem)] flex-col border-r border-gray-200 print:hidden">
+            <div class="p-3 md:p-4 bg-emerald-50 border-b border-emerald-100 flex items-center justify-between gap-2">
                 <div class="text-xs text-emerald-800 font-semibold uppercase tracking-wider">
                     Menu Navigasi (<?= strtoupper(e($role)) ?>)
                 </div>
+                <button type="button" onclick="toggleMobileNav()" aria-label="Tutup menu navigasi" class="md:hidden text-emerald-800 p-1">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/>
+                    </svg>
+                </button>
             </div>
-            <nav class="flex-1 p-3 space-y-1">
+            <nav class="flex-1 p-3 space-y-1 max-h-[60vh] overflow-y-auto md:max-h-none md:overflow-visible">
                 <?php foreach ($menuItems as $item): ?>
                     <?php $isActive = ($activePage === $item['id']); ?>
                     <?php if (in_array($item['id'], ['unit_kerja', 'users', 'regulasi'], true)): ?>
                         <div class="my-2 border-t border-gray-200"></div>
                     <?php endif; ?>
                     <a href="<?= e($item['href']) ?>"
-                       class="block w-full px-3.5 py-2.5 rounded-xl text-sm font-medium transition <?= $isActive ? 'bg-[#006838] text-white font-semibold shadow-sm' : 'text-gray-700 hover:bg-emerald-50 hover:text-[#006838]' ?>">
+                       class="block w-full px-3.5 py-2.5 rounded-xl text-sm font-medium leading-snug transition <?= $isActive ? 'bg-[#006838] text-white font-semibold shadow-sm' : 'text-gray-700 hover:bg-emerald-50 hover:text-[#006838]' ?>">
                         <?= e($item['label']) ?>
                     </a>
                 <?php endforeach; ?>
@@ -146,7 +167,7 @@ if ($role === 'superadmin') {
                     </button>
                 </div>
             </nav>
-            <div class="p-4 m-3 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-900">
+            <div class="hidden md:block p-4 m-3 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-900">
                 <div class="font-bold text-amber-950 mb-1">Dasar Hukum Cuti:</div>
                 <ul class="list-disc list-inside space-y-0.5">
                     <li>PNS: Perka BKN No. 24/2017</li>

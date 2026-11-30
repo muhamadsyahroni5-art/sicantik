@@ -220,23 +220,25 @@ include 'layout_header.php';
             <?php endforeach; ?>
         </div>
 
-        <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-200 space-y-4">
+        <div class="bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-gray-200 space-y-4">
             <h3 class="font-bold text-gray-900">Rekapitulasi Usulan Cuti Per Tahun</h3>
-            <table class="w-full text-xs text-left">
-                <thead class="bg-emerald-50 text-[#006838] uppercase">
-                    <tr><th class="px-3 py-2">Tahun</th><th class="px-3 py-2 text-center">Masuk</th><th class="px-3 py-2 text-center">Disetujui</th><th class="px-3 py-2 text-center">Ditolak/Tangguh</th></tr>
-                </thead>
-                <tbody class="divide-y divide-gray-100">
-                    <?php foreach ($annualStats as $as): ?>
-                        <tr>
-                            <td class="px-3 py-2 font-bold"><?= e($as['year']) ?></td>
-                            <td class="px-3 py-2 text-center font-bold text-blue-700"><?= $as['masuk'] ?></td>
-                            <td class="px-3 py-2 text-center font-bold text-emerald-700"><?= $as['disetujui'] ?></td>
-                            <td class="px-3 py-2 text-center font-bold text-rose-700"><?= $as['ditolak'] ?></td>
-                        </tr>
-                    <?php endforeach; ?>
-                </tbody>
-            </table>
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left whitespace-nowrap">
+                    <thead class="bg-emerald-50 text-[#006838] uppercase">
+                        <tr><th class="px-1.5 py-2 sm:px-3">Tahun</th><th class="px-1.5 py-2 text-center sm:px-3">Masuk</th><th class="px-1.5 py-2 text-center sm:px-3">Disetujui</th><th class="px-1.5 py-2 text-center sm:px-3">Ditolak<span class="hidden sm:inline">/Tangguh</span></th></tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100">
+                        <?php foreach ($annualStats as $as): ?>
+                            <tr>
+                                <td class="px-1.5 py-2 font-bold sm:px-3"><?= e($as['year']) ?></td>
+                                <td class="px-1.5 py-2 text-center font-bold text-blue-700 sm:px-3"><?= $as['masuk'] ?></td>
+                                <td class="px-1.5 py-2 text-center font-bold text-emerald-700 sm:px-3"><?= $as['disetujui'] ?></td>
+                                <td class="px-1.5 py-2 text-center font-bold text-rose-700 sm:px-3"><?= $as['ditolak'] ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
         </div>
     </div>
 

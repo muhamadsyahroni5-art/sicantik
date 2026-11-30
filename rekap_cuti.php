@@ -186,10 +186,9 @@ include 'layout_header.php';
     <img
         src="<?= e($logoKemenagSrc) ?>"
         alt="Logo Kementerian Agama"
-        class="w-18 h-18 object-contain object-center shrink-0 ml-14"
-        style="width: 68px; height: 68px;"
+        class="w-16 h-16 sm:w-[68px] sm:h-[68px] object-contain object-center shrink-0 sm:ml-14"
     >
-    <div class="flex-1 text-center pr-16">
+    <div class="flex-1 text-center sm:pr-16">
         <div class="font-bold uppercase" style="font-size: 14pt;">KEMENTERIAN AGAMA REPUBLIK INDONESIA</div>
         <div class="font-bold uppercase" style="font-size: 12pt;">KANTOR KEMENTERIAN AGAMA KABUPATEN LEBAK</div>
         <div style="font-size: 9pt;">Jl. Siliwangi No. 2, Kel. Muara Ciujung Timur Kec. Rangkasbitung, Kabupaten Lebak, Banten 42314</div>

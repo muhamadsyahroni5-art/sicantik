@@ -115,7 +115,7 @@ include 'layout_header.php';
         <div class="bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 rounded-xl text-sm font-medium"><?= e($error) ?></div>
     <?php endif; ?>
 
-    <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-200 flex items-center justify-between gap-4">
+    <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
             <h2 class="text-xl font-bold text-gray-900">Profile User</h2>
             <p class="text-sm text-gray-600 mt-1">Informasi akun yang sedang digunakan untuk login.</p>
@@ -129,8 +129,8 @@ include 'layout_header.php';
     </div>
 
     <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
-        <div class="bg-gradient-to-r from-[#006838] to-emerald-700 px-6 py-5 text-white flex items-center justify-between gap-4">
-            <div class="flex items-center gap-4">
+        <div class="bg-gradient-to-r from-[#006838] to-emerald-700 px-6 py-5 text-white flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-3 sm:gap-4 min-w-0">
                 <div class="w-16 h-16 rounded-full bg-white/95 text-[#006838] flex items-center justify-center text-2xl font-black border-2 border-[#D4AF37]">
                     <?= e(strtoupper(substr($profile['nama_lengkap'], 0, 1))) ?>
                 </div>
@@ -185,8 +185,8 @@ include 'layout_header.php';
     </div>
 </div>
 <?php if ($role === 'admin'): ?>
-<div id="profileEditModal" class="hidden fixed inset-0 z-50 bg-black/60 items-center justify-center p-4">
-    <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden">
+<div id="profileEditModal" class="hidden fixed inset-0 z-50 bg-black/60 items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden my-auto">
         <div class="bg-[#006838] text-white px-6 py-4 flex items-center justify-between border-b-4 border-[#D4AF37]">
             <h3 class="font-bold text-base">Edit Akun Admin</h3>
             <button type="button" onclick="closeProfileEditModal()" class="text-white font-bold text-xl" aria-label="Tutup">&times;</button>

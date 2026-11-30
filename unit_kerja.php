@@ -117,8 +117,8 @@ include 'layout_header.php';
     <?php endif; ?>
 
     <!-- Pencarian -->
-    <form method="GET" class="bg-white p-4 rounded-2xl shadow-sm border border-gray-200 flex items-center gap-3 print:hidden">
-        <div class="relative flex-1">
+    <form method="GET" class="bg-white p-4 rounded-2xl shadow-sm border border-gray-200 flex flex-wrap items-center gap-3 print:hidden">
+        <div class="relative flex-1 min-w-0">
             <svg class="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 10a7 7 0 11-14 0 7 7 0 0114 0z" />
             </svg>
@@ -204,8 +204,8 @@ include 'layout_header.php';
 
     <!-- Modal Tambah / Edit Unit Kerja -->
     <?php if ($currentUser['role'] === 'superadmin'): ?>
-    <div id="unitModal" class="fixed inset-0 z-50 <?= $isModalOpen ? 'flex' : 'hidden' ?> items-center justify-center bg-black/50 backdrop-blur-[1px] p-4 print:hidden" onclick="if(event.target === this) closeUnitModal()">
-        <div class="w-full max-w-lg bg-white rounded-2xl shadow-2xl overflow-hidden animate-fadeIn">
+    <div id="unitModal" class="fixed inset-0 z-50 <?= $isModalOpen ? 'flex' : 'hidden' ?> items-center justify-center bg-black/50 backdrop-blur-[1px] p-4 overflow-y-auto print:hidden" onclick="if(event.target === this) closeUnitModal()">
+        <div class="w-full max-w-lg bg-white rounded-2xl shadow-2xl overflow-hidden animate-fadeIn my-auto">
             <!-- Header Modal Hijau dengan Aksen Garis Bawah Kuning -->
             <div class="bg-[#006838] px-6 py-4 flex items-center justify-between border-b-2 border-amber-400">
                 <h3 id="unitModalTitle" class="text-white font-bold text-base">

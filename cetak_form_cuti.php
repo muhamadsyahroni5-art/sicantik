@@ -44,9 +44,9 @@ $yr = (int)date('Y');
     </style>
 </head>
 <body class="bg-gray-200 py-6 print:py-0 print:bg-white text-black font-sans">
-    <div class="no-print max-w-4xl mx-auto mb-4 flex justify-between items-center bg-[#006838] text-white px-6 py-3 rounded-xl shadow">
+    <div class="no-print max-w-4xl mx-auto mb-4 flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between bg-[#006838] text-white px-6 py-3 rounded-xl shadow">
         <span class="font-bold text-sm">Pratinjau Cetak Formulir Cuti Resmi (1 Halaman A4)</span>
-        <div class="space-x-2">
+        <div class="flex flex-wrap gap-2">
             <button onclick="window.print()" class="bg-[#D4AF37] text-gray-900 font-bold px-4 py-1.5 rounded-lg text-xs">Cetak A4 Sekarang</button>
             <a href="usulan_cuti.php" class="bg-emerald-900 text-white px-4 py-1.5 rounded-lg text-xs font-bold">Kembali</a>
         </div>
