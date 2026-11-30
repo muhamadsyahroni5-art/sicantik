@@ -81,7 +81,7 @@ foreach ($loginBgCandidates as $cand) {
 
             <div>
                 <label class="block text-xs font-bold uppercase text-gray-700 mb-1">Username atau NIP</label>
-                <input type="text" name="login_input" required placeholder="Contoh: superadmin / 197001011995031001"
+                <input type="text" name="login_input" required placeholder="Username / NIP"
                        class="w-full px-4 py-2.5 rounded-xl border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#006838]">
             </div>
 
