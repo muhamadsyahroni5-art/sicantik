@@ -53,6 +53,7 @@ if (isset($_GET['download_template'])) {
 
 $notice = '';
 $error = '';
+$isResetModalOpen = false;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
@@ -98,10 +99,48 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $notice = 'Data pegawai berhasil dihapus.';
     } elseif ($action === 'reset_pns' || $action === 'reset_pppk') {
         $targetStatus = $action === 'reset_pns' ? 'PNS' : 'PPPK';
-        $stmt = mysqli_prepare($conn, "UPDATE pegawai SET sctn2 = sctn1, sctn1 = IF(sctn > 6, 6, sctn), sctn = 12 WHERE status_pegawai = ?");
-        mysqli_stmt_bind_param($stmt, 's', $targetStatus);
-        mysqli_stmt_execute($stmt);
-        $notice = "Berhasil mereset kuota cuti seluruh pegawai berstatus $targetStatus!";
+        $superadminUsername = trim((string)($_POST['superadmin_username'] ?? ''));
+        $superadminPassword = (string)($_POST['superadmin_password'] ?? '');
+
+        if ($superadminUsername === '' || $superadminPassword === '') {
+            $error = 'Username dan password superadmin wajib diisi untuk mereset cuti.';
+            $isResetModalOpen = true;
+        } else {
+            $authStmt = mysqli_prepare($conn, "SELECT password FROM users WHERE username = ? AND role = 'superadmin' LIMIT 1");
+            if (!$authStmt) {
+                $error = 'Gagal menyiapkan verifikasi akun superadmin.';
+            } else {
+                mysqli_stmt_bind_param($authStmt, 's', $superadminUsername);
+                if (!mysqli_stmt_execute($authStmt)) {
+                    $error = 'Gagal memverifikasi akun superadmin. Silakan coba kembali.';
+                } else {
+                    $authResult = mysqli_stmt_get_result($authStmt);
+                    $superadmin = $authResult ? mysqli_fetch_assoc($authResult) : null;
+                    $storedPassword = (string)($superadmin['password'] ?? '');
+                    $passwordValid = $storedPassword !== ''
+                        && (hash_equals($storedPassword, $superadminPassword) || password_verify($superadminPassword, $storedPassword));
+
+                    if (!$superadmin || !$passwordValid) {
+                        $error = 'Username atau password superadmin salah.';
+                        $isResetModalOpen = true;
+                    } else {
+                        $stmt = mysqli_prepare($conn, "UPDATE pegawai SET sctn2 = sctn1, sctn1 = IF(sctn > 6, 6, sctn), sctn = 12 WHERE status_pegawai = ?");
+                        if (!$stmt) {
+                            $error = 'Gagal menyiapkan proses reset kuota cuti.';
+                        } else {
+                            mysqli_stmt_bind_param($stmt, 's', $targetStatus);
+                            if (mysqli_stmt_execute($stmt)) {
+                                $notice = "Berhasil mereset kuota cuti seluruh pegawai berstatus $targetStatus!";
+                            } else {
+                                $error = 'Gagal mereset kuota cuti. Silakan coba kembali.';
+                            }
+                            mysqli_stmt_close($stmt);
+                        }
+                    }
+                }
+                mysqli_stmt_close($authStmt);
+            }
+        }
     } elseif ($action === 'import_csv') {
         $rawRows = [];
         $hasUpload = isset($_FILES['csv_file']) && $_FILES['csv_file']['error'] === UPLOAD_ERR_OK;
@@ -478,24 +517,18 @@ include 'layout_header.php';
                     </svg>
                     Cetak Data Pegawai
                 </button>
-                <form method="POST" onsubmit="return confirm('Reset kuota cuti seluruh pegawai PPPK?')">
-                    <input type="hidden" name="action" value="reset_pppk">
-                    <button type="submit" class="inline-flex items-center gap-1.5 bg-amber-600 hover:bg-amber-700 text-white px-3.5 py-2 rounded-xl text-xs font-bold shadow-sm transition">
+                <button type="button" onclick="openResetCutiModal('reset_pppk')" class="inline-flex items-center gap-1.5 bg-amber-600 hover:bg-amber-700 text-white px-3.5 py-2 rounded-xl text-xs font-bold shadow-sm transition">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                         </svg>
                         Reset Cuti PPPK
-                    </button>
-                </form>
-                <form method="POST" onsubmit="return confirm('Reset kuota cuti seluruh pegawai PNS?')">
-                    <input type="hidden" name="action" value="reset_pns">
-                    <button type="submit" class="inline-flex items-center gap-1.5 bg-[#006838] hover:bg-emerald-900 text-white px-3.5 py-2 rounded-xl text-xs font-bold shadow-sm transition">
+                </button>
+                <button type="button" onclick="openResetCutiModal('reset_pns')" class="inline-flex items-center gap-1.5 bg-[#006838] hover:bg-emerald-900 text-white px-3.5 py-2 rounded-xl text-xs font-bold shadow-sm transition">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                         </svg>
                         Reset Cuti PNS
-                    </button>
-                </form>
+                </button>
                 <button type="button" onclick="openImportModal()" class="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-xl text-xs font-bold shadow-sm transition">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
@@ -829,6 +862,31 @@ include 'layout_header.php';
         </div>
     </div>
 
+    <!-- Modal Konfirmasi Reset Cuti -->
+    <div id="resetCutiModal" class="fixed inset-0 z-[60] <?= $isResetModalOpen ? 'flex' : 'hidden' ?> items-center justify-center bg-black/50 backdrop-blur-[1px] p-4 print:hidden" onclick="if(event.target === this) closeResetCutiModal()">
+        <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden">
+            <div class="bg-[#006838] px-5 py-4 border-b-2 border-amber-400">
+                <h3 id="resetCutiModalTitle" class="text-white font-bold text-base">Konfirmasi Reset Cuti</h3>
+            </div>
+            <form method="POST" action="pegawai.php" class="p-5 space-y-4">
+                <input type="hidden" name="action" id="resetCutiAction" value="<?= $isResetModalOpen ? e($_POST['action'] ?? '') : '' ?>">
+                <p id="resetCutiModalDescription" class="text-sm text-gray-600">Reset data cuti awal tahun akan mengubah kuota cuti pegawai. Masukkan username dan password akun superadmin untuk melanjutkan.</p>
+                <div>
+                    <label for="superadmin_username" class="block text-xs font-bold text-gray-700 mb-1">Username Superadmin</label>
+                    <input type="text" id="superadmin_username" name="superadmin_username" required autocomplete="username" class="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 text-sm focus:outline-none focus:border-[#006838]">
+                </div>
+                <div>
+                    <label for="superadmin_password" class="block text-xs font-bold text-gray-700 mb-1">Password Superadmin</label>
+                    <input type="password" id="superadmin_password" name="superadmin_password" required autocomplete="current-password" class="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 text-sm focus:outline-none focus:border-[#006838]">
+                </div>
+                <div class="flex justify-end gap-2 pt-1">
+                    <button type="button" onclick="closeResetCutiModal()" class="px-4 py-2 rounded-xl border border-gray-300 bg-white hover:bg-gray-50 text-gray-700 text-xs font-bold transition">Cancel</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-[#006838] hover:bg-emerald-900 text-white text-xs font-bold shadow-sm transition">OK, Lanjut Reset</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- Modal Import Data Pegawai (CSV / XLSX / Paste Excel) -->
     <div id="importModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 backdrop-blur-[1px] p-3 sm:p-5 overflow-y-auto print:hidden" onclick="if(event.target === this) closeImportModal()">
         <form id="importDataForm" method="POST" enctype="multipart/form-data" class="w-full max-w-3xl bg-white rounded-2xl shadow-2xl overflow-hidden my-auto">
@@ -1143,6 +1201,28 @@ include 'layout_header.php';
         }
     }
 
+    function openResetCutiModal(action) {
+        const modal = document.getElementById('resetCutiModal');
+        const actionInput = document.getElementById('resetCutiAction');
+        const title = document.getElementById('resetCutiModalTitle');
+        const description = document.getElementById('resetCutiModalDescription');
+        const targetStatus = action === 'reset_pppk' ? 'PPPK' : 'PNS';
+
+        actionInput.value = action;
+        title.textContent = `Konfirmasi Reset Cuti ${targetStatus}`;
+        description.textContent = `Reset data cuti awal tahun untuk seluruh pegawai ${targetStatus} akan mengubah kuota cuti. Masukkan username dan password akun superadmin untuk melanjutkan.`;
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        setTimeout(() => document.getElementById('superadmin_username').focus(), 50);
+    }
+
+    function closeResetCutiModal() {
+        const modal = document.getElementById('resetCutiModal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        document.getElementById('superadmin_password').value = '';
+    }
+
     function openImportModal() {
         const modal = document.getElementById('importModal');
         modal.classList.remove('hidden');
@@ -1332,6 +1412,7 @@ include 'layout_header.php';
         if (e.key === 'Escape') {
             closePegawaiModal();
             closeImportModal();
+            closeResetCutiModal();
         }
     });
     </script>

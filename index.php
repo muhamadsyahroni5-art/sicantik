@@ -5,6 +5,26 @@ $activePage = 'dashboard';
 
 $isRestricted = in_array($currentUser['role'], ['operator', 'admin'], true);
 $unitId = (int)($currentUser['unit_kerja_id'] ?? 0);
+$specialUnitsRes = mysqli_query($conn, "SELECT id, nama_unit FROM unit_kerja
+    WHERE LOWER(nama_unit) LIKE '%kepala kantor%'
+        OR LOWER(nama_unit) LIKE '%sub bagian tata usaha%'
+        OR LOWER(nama_unit) LIKE '%subbagian tata usaha%'
+    ORDER BY id ASC");
+$specialUnitIds = [];
+$specialUnitNames = [];
+while ($specialUnitsRes && ($specialUnit = mysqli_fetch_assoc($specialUnitsRes))) {
+    $specialUnitIds[] = (int)$specialUnit['id'];
+    $specialUnitNames[] = $specialUnit['nama_unit'];
+}
+$dashboardUnitIds = [$unitId];
+$isSharedDashboard = $isRestricted && in_array($unitId, $specialUnitIds, true);
+if ($isSharedDashboard) {
+    $dashboardUnitIds = $specialUnitIds;
+}
+$dashboardUnitSql = implode(',', array_map('intval', $dashboardUnitIds));
+$dashboardScopeLabel = $isSharedDashboard
+    ? 'Rekap gabungan: ' . implode(' & ', $specialUnitNames)
+    : '';
 
 $selectedYear = $_GET['tahun'] ?? '2026';
 $yearsRes = mysqli_query($conn, "SELECT DISTINCT LEFT(tanggal_mulai, 4) AS yr FROM cuti_requests WHERE tanggal_mulai <> '' ORDER BY yr DESC");
@@ -18,7 +38,7 @@ if ($yearsRes) {
 }
 rsort($availableYears);
 
-$pegWhere = $isRestricted ? "WHERE unit_kerja_id = $unitId" : "";
+$pegWhere = $isRestricted ? "WHERE unit_kerja_id IN ($dashboardUnitSql)" : "";
 $resPns = mysqli_query($conn, "SELECT COUNT(*) AS total FROM pegawai " . ($pegWhere ? "$pegWhere AND status_pegawai='PNS'" : "WHERE status_pegawai='PNS'"));
 $resPppk = mysqli_query($conn, "SELECT COUNT(*) AS total FROM pegawai " . ($pegWhere ? "$pegWhere AND status_pegawai='PPPK'" : "WHERE status_pegawai='PPPK'"));
 $totalPns = (int)(mysqli_fetch_assoc($resPns)['total'] ?? 0);
@@ -26,7 +46,7 @@ $totalPppk = (int)(mysqli_fetch_assoc($resPppk)['total'] ?? 0);
 $totalPegawai = $totalPns + $totalPppk;
 
 $cutiConditions = [];
-if ($isRestricted) $cutiConditions[] = "p.unit_kerja_id = $unitId";
+if ($isRestricted) $cutiConditions[] = "p.unit_kerja_id IN ($dashboardUnitSql)";
 if ($selectedYear !== 'ALL') {
     $escYr = mysqli_real_escape_string($conn, $selectedYear);
     $cutiConditions[] = "c.tanggal_mulai LIKE '$escYr%'";
@@ -53,7 +73,9 @@ $totalRejectedDeferred = $totalRejected + $totalDeferred;
 $totalHariDisetujui = (int)($statRow['hari_disetujui'] ?? 0);
 
 // Unit Kerja Stats
-$unitCond = $isRestricted ? "WHERE u.id = $unitId" : "WHERE LOWER(u.nama_unit) NOT LIKE '%kepala kantor%'";
+$unitCond = $isRestricted
+    ? "WHERE u.id IN ($dashboardUnitSql)"
+    : "WHERE LOWER(u.nama_unit) NOT LIKE '%kepala kantor%'";
 $yearJoinCond = $selectedYear !== 'ALL' ? " AND c.tanggal_mulai LIKE '" . mysqli_real_escape_string($conn, $selectedYear) . "%'" : "";
 $resUnitStats = mysqli_query($conn, "SELECT u.id, u.nama_unit, u.pimpinan, u.nip_pimpinan,
     COUNT(DISTINCT p.id) AS jml_pegawai,
@@ -80,7 +102,7 @@ $annualStats = [];
 $maxAnnual = 1;
 foreach (array_reverse($availableYears) as $yr) {
     $escYr = mysqli_real_escape_string($conn, $yr);
-    $yrWhere = "WHERE c.tanggal_mulai LIKE '$escYr%'" . ($isRestricted ? " AND p.unit_kerja_id = $unitId" : "");
+    $yrWhere = "WHERE c.tanggal_mulai LIKE '$escYr%'" . ($isRestricted ? " AND p.unit_kerja_id IN ($dashboardUnitSql)" : "");
     $rYr = mysqli_fetch_assoc(mysqli_query($conn, "SELECT
         COUNT(*) AS masuk,
         SUM(CASE WHEN c.status_akhir='Disetujui' THEN 1 ELSE 0 END) AS disetujui,
@@ -114,6 +136,9 @@ include 'layout_header.php';
             <div>
                 <h2 class="text-2xl font-extrabold">Sistem Informasi Cuti ASN Terintegrasi Kemenag Lebak (SICANTIK)</h2>
                 <p class="text-xs text-emerald-100 mt-1">Selamat datang, <b><?= e($currentUser['nama_lengkap']) ?></b> (Role: <span class="uppercase font-bold text-[#D4AF37]"><?= e($currentUser['role']) ?></span>)</p>
+                <?php if ($dashboardScopeLabel !== ''): ?>
+                    <p class="text-xs text-emerald-100 mt-1"><?= e($dashboardScopeLabel) ?></p>
+                <?php endif; ?>
             </div>
             <a href="form_cuti.php" class="bg-[#D4AF37] hover:bg-amber-500 text-gray-900 px-4 py-2.5 rounded-xl text-sm font-bold shadow shrink-0">+ Ajukan Cuti Baru</a>
         </div>

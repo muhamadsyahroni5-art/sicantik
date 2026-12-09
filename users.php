@@ -386,6 +386,11 @@ include 'layout_header.php';
                         </select>
                     </div>
                 </div>
+                <?php if (!$isAdmin): ?>
+                    <p class="text-[11px] leading-relaxed text-gray-500">
+                        Admin atau operator yang ditempatkan pada unit Kepala Kantor atau Sub Bagian Tata Usaha dapat memproses usulan cuti dari kedua unit tersebut.
+                    </p>
+                <?php endif; ?>
 
                 <div>
                     <label for="user_wa" class="block text-[11px] font-bold uppercase tracking-wider text-gray-600 mb-1.5">NO. HP / WA</label>

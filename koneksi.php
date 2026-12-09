@@ -124,6 +124,9 @@ $schemaQueries = [
         `lama_hari_cuti` INT NOT NULL,
         `alasan` TEXT NOT NULL,
         `alamat_selama_cuti` TEXT NOT NULL,
+        `atasan_nama` VARCHAR(150) NULL,
+        `atasan_nip` VARCHAR(30) NULL,
+        `atasan_jabatan` VARCHAR(150) NULL,
         `dokumen_pdf` VARCHAR(255) DEFAULT 'Surat_Permohonan_Cuti.pdf',
         `dokumen_pdf_data` MEDIUMTEXT NULL,
         `status_atasan` ENUM('Pending', 'Disetujui', 'Perubahan', 'Ditolak', 'Ditangguhkan') NOT NULL DEFAULT 'Pending',
@@ -156,6 +159,17 @@ foreach ($schemaQueries as $q) {
 $colCheck = @mysqli_query($conn, "SHOW COLUMNS FROM `cuti_requests` LIKE 'dokumen_pdf_data'");
 if ($colCheck && mysqli_num_rows($colCheck) === 0) {
     @mysqli_query($conn, "ALTER TABLE `cuti_requests` ADD COLUMN `dokumen_pdf_data` MEDIUMTEXT NULL AFTER `dokumen_pdf`");
+}
+
+foreach ([
+    'atasan_nama' => "VARCHAR(150) NULL",
+    'atasan_nip' => "VARCHAR(30) NULL",
+    'atasan_jabatan' => "VARCHAR(150) NULL",
+] as $column => $definition) {
+    $colCheck = @mysqli_query($conn, "SHOW COLUMNS FROM `cuti_requests` LIKE '$column'");
+    if ($colCheck && mysqli_num_rows($colCheck) === 0) {
+        @mysqli_query($conn, "ALTER TABLE `cuti_requests` ADD COLUMN `$column` $definition");
+    }
 }
 
 // Seed data awal otomatis hanya jika database masih kosong (belum ada user & unit)

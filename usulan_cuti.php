@@ -6,6 +6,19 @@ $activePage = 'usulan_cuti';
 $role = $currentUser['role'];
 $isRestricted = in_array($role, ['operator', 'admin'], true);
 $userUnitId = (int)$currentUser['unit_kerja_id'];
+$specialUnitsRes = mysqli_query($conn, "SELECT id, nama_unit FROM unit_kerja
+    WHERE LOWER(nama_unit) LIKE '%kepala kantor%'
+        OR LOWER(nama_unit) LIKE '%sub bagian tata usaha%'
+        OR LOWER(nama_unit) LIKE '%subbagian tata usaha%'");
+$specialUnitIds = [];
+while ($specialUnitsRes && ($specialUnit = mysqli_fetch_assoc($specialUnitsRes))) {
+    $specialUnitIds[] = (int)$specialUnit['id'];
+}
+$accessibleUnitIds = [$userUnitId];
+if ($isRestricted && in_array($userUnitId, $specialUnitIds, true)) {
+    $accessibleUnitIds = $specialUnitIds;
+}
+$accessibleUnitSql = implode(',', array_map('intval', $accessibleUnitIds));
 
 $notice = isset($_GET['submitted']) ? 'Usulan cuti berhasil diajukan dan dikirim untuk verifikasi Atasan Langsung!' : '';
 $error = '';
@@ -17,13 +30,79 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'verify_atasan' && in_array($role, ['superadmin', 'admin'], true)) {
         $keputusan = $_POST['status_keputusan'] ?? 'Disetujui';
         $catatan = trim($_POST['catatan'] ?? '');
-        $statusAkhir = ($keputusan === 'Disetujui') ? 'Menunggu Verifikasi Kepala' : $keputusan;
+        $allowedDecisions = ['Disetujui', 'Perubahan', 'Ditangguhkan', 'Ditolak'];
+        $canAccessRequest = true;
 
-        $stmt = mysqli_prepare($conn, "UPDATE cuti_requests SET status_atasan=?, catatan_atasan=?, status_akhir=? WHERE id=?");
-        mysqli_stmt_bind_param($stmt, 'sssi', $keputusan, $catatan, $statusAkhir, $cutiId);
-        mysqli_stmt_execute($stmt);
-        $notice = 'Verifikasi Atasan Langsung berhasil disimpan.';
-    } elseif ($action === 'edit_request' && $role === 'admin') {
+        if ($isRestricted) {
+            $scopeStmt = mysqli_prepare($conn, "SELECT c.id FROM cuti_requests c
+                JOIN pegawai p ON c.pegawai_id = p.id
+                WHERE c.id = ? AND p.unit_kerja_id IN ($accessibleUnitSql)
+                LIMIT 1");
+            if (!$scopeStmt) {
+                $canAccessRequest = false;
+                $error = 'Pemeriksaan hak akses usulan cuti tidak dapat diproses.';
+            } else {
+                mysqli_stmt_bind_param($scopeStmt, 'i', $cutiId);
+                if (!mysqli_stmt_execute($scopeStmt)) {
+                    $canAccessRequest = false;
+                    $error = 'Pemeriksaan hak akses usulan cuti gagal.';
+                } else {
+                    $scopeResult = mysqli_stmt_get_result($scopeStmt);
+                    $canAccessRequest = $scopeResult && mysqli_fetch_assoc($scopeResult);
+                }
+                mysqli_stmt_close($scopeStmt);
+            }
+        }
+
+        if (!$canAccessRequest) {
+            $error = $error ?: 'Usulan cuti tidak ditemukan atau berada di luar unit kerja yang dapat Anda proses.';
+        } elseif (!in_array($keputusan, $allowedDecisions, true) || $cutiId <= 0) {
+            $error = 'Data verifikasi tidak valid.';
+        } elseif ($keputusan === 'Disetujui') {
+            $duplicateStmt = mysqli_prepare($conn, "SELECT duplicate_request.id
+                FROM cuti_requests current_request
+                JOIN cuti_requests duplicate_request
+                    ON duplicate_request.pegawai_id = current_request.pegawai_id
+                    AND duplicate_request.jenis_cuti = current_request.jenis_cuti
+                    AND duplicate_request.tanggal_mulai = current_request.tanggal_mulai
+                    AND duplicate_request.tanggal_selesai = current_request.tanggal_selesai
+                    AND duplicate_request.id <> current_request.id
+                    AND duplicate_request.status_akhir <> 'Ditolak'
+                WHERE current_request.id = ?
+                LIMIT 1");
+            if (!$duplicateStmt) {
+                $error = 'Pemeriksaan duplikasi usulan cuti tidak dapat diproses.';
+            } else {
+                mysqli_stmt_bind_param($duplicateStmt, 'i', $cutiId);
+                if (!mysqli_stmt_execute($duplicateStmt)) {
+                    $error = 'Pemeriksaan duplikasi usulan cuti gagal. Silakan coba kembali.';
+                } else {
+                    $duplicateResult = mysqli_stmt_get_result($duplicateStmt);
+                    $duplicate = $duplicateResult ? mysqli_fetch_assoc($duplicateResult) : null;
+                    if ($duplicate) {
+                        $error = 'Verifikasi ditolak: terdapat usulan aktif lain dengan pegawai, jenis cuti, dan rentang tanggal yang sama (ID usulan #' . (int)$duplicate['id'] . ').';
+                    }
+                }
+                mysqli_stmt_close($duplicateStmt);
+            }
+        }
+
+        if ($error === '') {
+            $statusAkhir = ($keputusan === 'Disetujui') ? 'Menunggu Verifikasi Kepala' : $keputusan;
+            $stmt = mysqli_prepare($conn, "UPDATE cuti_requests SET status_atasan=?, catatan_atasan=?, status_akhir=? WHERE id=?");
+            if ($stmt) {
+                mysqli_stmt_bind_param($stmt, 'sssi', $keputusan, $catatan, $statusAkhir, $cutiId);
+                if (mysqli_stmt_execute($stmt)) {
+                    $notice = 'Verifikasi Atasan Langsung berhasil disimpan.';
+                } else {
+                    $error = 'Gagal menyimpan verifikasi Atasan Langsung.';
+                }
+                mysqli_stmt_close($stmt);
+            } else {
+                $error = 'Verifikasi Atasan Langsung tidak dapat diproses.';
+            }
+        }
+    } elseif ($action === 'edit_request' && in_array($role, ['admin', 'superadmin', 'operator'], true)) {
         $jenisCuti = trim($_POST['jenis_cuti'] ?? '');
         $tglMulai = trim($_POST['tanggal_mulai'] ?? '');
         $tglSelesai = trim($_POST['tanggal_selesai'] ?? '');
@@ -40,11 +119,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ];
         $cutiSql = "SELECT c.*, p.sctn2, p.sctn1, p.sctn FROM cuti_requests c
             JOIN pegawai p ON c.pegawai_id = p.id
-            WHERE c.id = $cutiId" . ($isRestricted ? " AND p.unit_kerja_id = $userUnitId" : '') . " LIMIT 1";
+            WHERE c.id = $cutiId" . ($isRestricted ? " AND p.unit_kerja_id IN ($accessibleUnitSql)" : '') . " LIMIT 1";
         $cutiRow = $cutiId > 0 ? mysqli_fetch_assoc(mysqli_query($conn, $cutiSql)) : null;
 
         if (!$cutiRow) {
             $error = 'Usulan cuti tidak ditemukan atau bukan bagian dari unit kerja Anda.';
+        } elseif ($role === 'operator' && $cutiRow['status_atasan'] !== 'Perubahan') {
+            $error = 'Operator hanya dapat mengubah usulan yang dikembalikan dengan status Perubahan oleh Atasan.';
         } elseif ($cutiRow['status_akhir'] === 'Disetujui') {
             $error = 'Usulan yang telah disetujui Kepala Kantor tidak dapat diubah.';
         } elseif (!in_array($jenisCuti, $allowedLeaveTypes, true) || $tglMulai === '' || $tglSelesai === '' || $alasan === '' || $alamat === '') {
@@ -149,9 +230,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'Terjadi kesalahan saat menyimpan verifikasi.';
         }
     } elseif ($action === 'delete' && $role !== 'operator') {
-        $cutiRow = mysqli_fetch_assoc(mysqli_query($conn, "SELECT status_akhir FROM cuti_requests WHERE id=$cutiId"));
+        $deleteScopeSql = $isRestricted ? " AND p.unit_kerja_id IN ($accessibleUnitSql)" : '';
+        $cutiRow = mysqli_fetch_assoc(mysqli_query($conn, "SELECT c.status_akhir FROM cuti_requests c
+            JOIN pegawai p ON c.pegawai_id = p.id
+            WHERE c.id=$cutiId $deleteScopeSql"));
         if ($cutiRow && $cutiRow['status_akhir'] === 'Disetujui') {
             $error = 'Usulan cuti yang sudah disetujui Kepala Kantor tidak dapat dihapus.';
+        } elseif (!$cutiRow) {
+            $error = 'Usulan cuti tidak ditemukan atau berada di luar unit kerja yang dapat Anda proses.';
         } else {
             mysqli_query($conn, "DELETE FROM cuti_requests WHERE id=$cutiId");
             $notice = 'Usulan cuti berhasil dihapus.';
@@ -166,7 +252,7 @@ if (!in_array($perPage, $allowedPerPage, true)) $perPage = 30;
 $currentPage = max(1, (int)($_GET['page'] ?? 1));
 $where = [];
 if ($isRestricted) {
-    $where[] = "p.unit_kerja_id = $userUnitId";
+    $where[] = "p.unit_kerja_id IN ($accessibleUnitSql)";
 }
 if ($search !== '') {
     $esc = mysqli_real_escape_string($conn, $search);
@@ -196,7 +282,7 @@ $waTemplate = getWaTemplate($conn);
 $pdfPreview = null;
 if (isset($_GET['preview_pdf'])) {
     $pid = (int)$_GET['preview_pdf'];
-    $previewUnitCond = $isRestricted ? " AND p.unit_kerja_id = $userUnitId" : "";
+    $previewUnitCond = $isRestricted ? " AND p.unit_kerja_id IN ($accessibleUnitSql)" : "";
     $pdfPreview = mysqli_fetch_assoc(mysqli_query($conn, "SELECT c.*, p.nama_lengkap, p.nip, p.jabatan, p.status_pegawai, p.no_wa, u.nama_unit
         FROM cuti_requests c
         JOIN pegawai p ON c.pegawai_id = p.id
@@ -311,6 +397,13 @@ include 'layout_header.php';
                             $waTemplate
                         );
                         $waPhone = preg_replace('/^0/', '62', preg_replace('/\D/', '', $row['no_wa']));
+                        $canEditRequest = (
+                            in_array($role, ['admin', 'superadmin'], true) && $row['status_akhir'] !== 'Disetujui'
+                        ) || (
+                            $role === 'operator'
+                            && $row['status_atasan'] === 'Perubahan'
+                            && $row['status_akhir'] !== 'Disetujui'
+                        );
                     ?>
                         <tr class="hover:bg-gray-50">
                             <td class="px-4 py-3"><?= $no++ ?></td>
@@ -333,19 +426,20 @@ include 'layout_header.php';
                                     <?= e($row['status_akhir']) ?>
                                 </span>
                             </td>
-                            <td class="px-4 py-3 text-center space-y-1.5">
+                            <td class="px-3 py-3 align-top">
+                                <div class="flex min-w-[210px] flex-col items-center gap-2">
                                 <?php if (in_array($role, ['superadmin', 'admin'], true)): ?>
-                                    <div class="flex flex-wrap justify-center gap-1">
-                                        <button type="button" onclick="openVerifyModal(<?= (int)$row['id'] ?>, 'verify_atasan', 'Verifikasi Atasan Langsung')" class="px-2 py-1 bg-emerald-50 text-[#006838] rounded text-[11px] font-bold">Verif Atasan</button>
+                                    <div class="flex flex-wrap justify-center gap-1.5">
+                                        <button type="button" onclick="openVerifyModal(<?= (int)$row['id'] ?>, 'verify_atasan', 'Verifikasi Atasan Langsung')" class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-bold text-[#006838] transition hover:bg-emerald-100">Verif Atasan</button>
                                         <?php if ($role === 'superadmin'): ?>
-                                            <button type="button" onclick="openVerifyModal(<?= (int)$row['id'] ?>, 'verify_kepala', 'Verifikasi Kepala Kantor')" class="px-2 py-1 bg-amber-50 text-amber-800 rounded text-[11px] font-bold">Verif Kepala</button>
+                                            <button type="button" onclick="openVerifyModal(<?= (int)$row['id'] ?>, 'verify_kepala', 'Verifikasi Kepala Kantor')" class="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] font-bold text-amber-800 transition hover:bg-amber-100">Verif Kepala</button>
                                         <?php endif; ?>
                                     </div>
                                 <?php endif; ?>
 
-                                <div class="flex flex-wrap justify-center gap-1">
-                                    <a href="usulan_cuti.php?preview_pdf=<?= (int)$row['id'] ?>" class="px-2 py-1 bg-blue-50 text-blue-700 border border-blue-200 rounded text-[11px] font-bold">Preview PDF</a>
-                                    <?php if ($role === 'admin' && $row['status_akhir'] !== 'Disetujui'): ?>
+                                    <div class="flex flex-wrap justify-center gap-1.5">
+                                    <a href="usulan_cuti.php?preview_pdf=<?= (int)$row['id'] ?>" class="rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-[11px] font-bold text-blue-700 transition hover:bg-blue-100">Preview PDF</a>
+                                    <?php if ($canEditRequest): ?>
                                         <button type="button" onclick='openEditRequestModal(<?= json_encode([
                                             "id" => (int)$row["id"],
                                             "jenis_cuti" => $row["jenis_cuti"],
@@ -354,7 +448,7 @@ include 'layout_header.php';
                                             "alasan" => $row["alasan"],
                                             "alamat_selama_cuti" => $row["alamat_selama_cuti"],
                                             "dokumen_pdf" => $row["dokumen_pdf"],
-                                        ], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP) ?>)' class="px-2 py-1 bg-amber-50 text-amber-800 border border-amber-200 rounded text-[11px] font-bold">Edit Usulan</button>
+                                        ], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP) ?>)' class="rounded-lg border border-violet-200 bg-violet-50 px-2.5 py-1.5 text-[11px] font-bold text-violet-700 transition hover:bg-violet-100"><?= $role === 'superadmin' ? 'Edit Data' : 'Edit Usulan' ?></button>
                                     <?php endif; ?>
 
                                     <?php
@@ -367,21 +461,22 @@ include 'layout_header.php';
                                     ?>
                                     <?php if ($role !== 'operator' || $row['status_akhir'] === 'Disetujui'): ?>
                                         <?php if ($cetakDiblokir): ?>
-                                            <button type="button" onclick="openCetakBlockedModal()" class="px-2 py-1 bg-emerald-600 text-white rounded text-[11px] font-bold">Cetak Form</button>
+                                            <button type="button" onclick="openCetakBlockedModal()" class="rounded-lg bg-emerald-700 px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-emerald-800">Cetak Form</button>
                                         <?php else: ?>
-                                            <a href="cetak_form_cuti.php?id=<?= (int)$row['id'] ?>" target="_blank" class="px-2 py-1 bg-emerald-600 text-white rounded text-[11px] font-bold">Cetak Form</a>
+                                            <a href="cetak_form_cuti.php?id=<?= (int)$row['id'] ?>" target="_blank" class="rounded-lg bg-emerald-700 px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-emerald-800">Cetak Form</a>
                                         <?php endif; ?>
                                     <?php endif; ?>
 
-                                    <a href="https://wa.me/<?= e($waPhone) ?>?text=<?= rawurlencode($waMsg) ?>" target="_blank" class="px-2 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded text-[11px] font-bold">WA</a>
+                                    <a href="https://wa.me/<?= e($waPhone) ?>?text=<?= rawurlencode($waMsg) ?>" target="_blank" class="rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-50">WA</a>
 
                                     <?php if ($role !== 'operator' && $row['status_akhir'] !== 'Disetujui'): ?>
-                                        <form method="POST" class="inline" onsubmit="return confirm('Hapus usulan cuti ini?')">
+                                        <form method="POST" class="inline-flex" onsubmit="return confirm('Hapus usulan cuti ini?')">
                                             <input type="hidden" name="action" value="delete">
                                             <input type="hidden" name="cuti_id" value="<?= (int)$row['id'] ?>">
-                                            <button type="submit" class="px-2 py-1 bg-rose-50 text-rose-700 rounded text-[11px] font-bold">Hapus</button>
+                                            <button type="submit" class="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-bold text-rose-700 transition hover:bg-rose-100">Hapus</button>
                                         </form>
                                     <?php endif; ?>
+                                </div>
                                 </div>
                             </td>
                         </tr>
@@ -492,13 +587,13 @@ include 'layout_header.php';
     </div>
 </div>
 
-<?php if ($role === 'admin'): ?>
+<?php if (in_array($role, ['admin', 'superadmin', 'operator'], true)): ?>
 <div id="editRequestModal" class="hidden fixed inset-0 z-50 bg-black/60 items-center justify-center p-4 overflow-y-auto">
     <div class="bg-white w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden my-6">
         <div class="bg-[#006838] text-white px-6 py-4 flex justify-between items-center border-b-4 border-[#D4AF37]">
             <div>
                 <h3 class="font-bold text-base">Edit Usulan Cuti</h3>
-                <p class="text-xs text-emerald-100 mt-1">Perubahan akan dikirim ulang untuk verifikasi.</p>
+                <p class="text-xs text-emerald-100 mt-1">Perubahan akan dikirim ulang untuk verifikasi Atasan Langsung.</p>
             </div>
             <button type="button" onclick="closeEditRequestModal()" class="text-white font-bold text-xl" aria-label="Tutup">&times;</button>
         </div>

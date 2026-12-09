@@ -114,6 +114,9 @@ $schemaQueries = [
         `lama_hari_cuti` INT NOT NULL,
         `alasan` TEXT NOT NULL,
         `alamat_selama_cuti` TEXT NOT NULL,
+        `atasan_nama` VARCHAR(150) NULL,
+        `atasan_nip` VARCHAR(30) NULL,
+        `atasan_jabatan` VARCHAR(150) NULL,
         `dokumen_pdf` VARCHAR(255) DEFAULT 'Surat_Permohonan_Cuti.pdf',
         `dokumen_pdf_data` MEDIUMTEXT NULL,
         `status_atasan` ENUM('Pending', 'Disetujui', 'Perubahan', 'Ditolak', 'Ditangguhkan') NOT NULL DEFAULT 'Pending',
@@ -145,6 +148,17 @@ foreach ($schemaQueries as $q) {
 $colCheck = @mysqli_query($conn, "SHOW COLUMNS FROM `cuti_requests` LIKE 'dokumen_pdf_data'");
 if ($colCheck && mysqli_num_rows($colCheck) === 0) {
     @mysqli_query($conn, "ALTER TABLE `cuti_requests` ADD COLUMN `dokumen_pdf_data` MEDIUMTEXT NULL AFTER `dokumen_pdf`");
+}
+
+foreach ([
+    'atasan_nama' => "VARCHAR(150) NULL",
+    'atasan_nip' => "VARCHAR(30) NULL",
+    'atasan_jabatan' => "VARCHAR(150) NULL",
+] as $column => $definition) {
+    $colCheck = @mysqli_query($conn, "SHOW COLUMNS FROM `cuti_requests` LIKE '$column'");
+    if ($colCheck && mysqli_num_rows($colCheck) === 0) {
+        @mysqli_query($conn, "ALTER TABLE `cuti_requests` ADD COLUMN `$column` $definition");
+    }
 }
 
 $unitCountRes = @mysqli_query($conn, "SELECT COUNT(*) AS cnt FROM `unit_kerja`");
@@ -270,6 +284,9 @@ if ($action === 'bootstrap') {
                 'lamaHariCuti' => (int)$r['lama_hari_cuti'],
                 'alasan' => $r['alasan'],
                 'alamatSelamaCuti' => $r['alamat_selama_cuti'],
+                'atasanNama' => $r['atasan_nama'] ?? '',
+                'atasanNip' => $r['atasan_nip'] ?? '',
+                'atasanJabatan' => $r['atasan_jabatan'] ?? '',
                 'dokumenPdf' => $r['dokumen_pdf'] ?: 'Surat_Permohonan_Cuti.pdf',
                 'statusAtasan' => $r['status_atasan'],
                 'statusKepala' => $r['status_kepala'],
@@ -503,6 +520,9 @@ if ($action === 'sync' && $_SERVER['REQUEST_METHOD'] === 'POST') {
             $lama = (int)($c['lamaHariCuti'] ?? 1);
             $alasan = (string)($c['alasan'] ?? '');
             $alamat = (string)($c['alamatSelamaCuti'] ?? '');
+            $atasanNama = (string)($c['atasanNama'] ?? '');
+            $atasanNip = (string)($c['atasanNip'] ?? '');
+            $atasanJabatan = (string)($c['atasanJabatan'] ?? '');
             $dokPdf = (string)($c['dokumenPdf'] ?? 'Surat_Permohonan_Cuti.pdf');
             $dokPdfData = isset($c['dokumenPdfData']) ? (string)$c['dokumenPdfData'] : '';
             $stAtasan = in_array($c['statusAtasan'] ?? 'Pending', $validStatuses, true) ? $c['statusAtasan'] : 'Pending';
@@ -515,14 +535,14 @@ if ($action === 'sync' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if (ctype_digit($rawId) && (int)$rawId > 0) {
                 $id = (int)$rawId;
-                $stmt = mysqli_prepare($conn, "INSERT INTO `cuti_requests` (`id`, `pegawai_id`, `jenis_cuti`, `tanggal_mulai`, `tanggal_selesai`, `lama_hari_cuti`, `alasan`, `alamat_selama_cuti`, `dokumen_pdf`, `dokumen_pdf_data`, `status_atasan`, `status_kepala`, `status_akhir`, `catatan_atasan`, `catatan_kepala`, `nomor_surat`, `tanggal_pengajuan`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), ?) ON DUPLICATE KEY UPDATE `pegawai_id`=VALUES(`pegawai_id`), `jenis_cuti`=VALUES(`jenis_cuti`), `tanggal_mulai`=VALUES(`tanggal_mulai`), `tanggal_selesai`=VALUES(`tanggal_selesai`), `lama_hari_cuti`=VALUES(`lama_hari_cuti`), `alasan`=VALUES(`alasan`), `alamat_selama_cuti`=VALUES(`alamat_selama_cuti`), `dokumen_pdf`=VALUES(`dokumen_pdf`), `dokumen_pdf_data`=VALUES(`dokumen_pdf_data`), `status_atasan`=VALUES(`status_atasan`), `status_kepala`=VALUES(`status_kepala`), `status_akhir`=VALUES(`status_akhir`), `catatan_atasan`=VALUES(`catatan_atasan`), `catatan_kepala`=VALUES(`catatan_kepala`), `nomor_surat`=VALUES(`nomor_surat`), `tanggal_pengajuan`=VALUES(`tanggal_pengajuan`)");
-                mysqli_stmt_bind_param($stmt, 'iisssisssssssssss', $id, $pegId, $jenis, $tglMulai, $tglSelesai, $lama, $alasan, $alamat, $dokPdf, $dokPdfData, $stAtasan, $stKepala, $stAkhir, $catAtasan, $catKepala, $noSurat, $tglPengajuan);
+                $stmt = mysqli_prepare($conn, "INSERT INTO `cuti_requests` (`id`, `pegawai_id`, `jenis_cuti`, `tanggal_mulai`, `tanggal_selesai`, `lama_hari_cuti`, `alasan`, `alamat_selama_cuti`, `atasan_nama`, `atasan_nip`, `atasan_jabatan`, `dokumen_pdf`, `dokumen_pdf_data`, `status_atasan`, `status_kepala`, `status_akhir`, `catatan_atasan`, `catatan_kepala`, `nomor_surat`, `tanggal_pengajuan`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), ?) ON DUPLICATE KEY UPDATE `pegawai_id`=VALUES(`pegawai_id`), `jenis_cuti`=VALUES(`jenis_cuti`), `tanggal_mulai`=VALUES(`tanggal_mulai`), `tanggal_selesai`=VALUES(`tanggal_selesai`), `lama_hari_cuti`=VALUES(`lama_hari_cuti`), `alasan`=VALUES(`alasan`), `alamat_selama_cuti`=VALUES(`alamat_selama_cuti`), `atasan_nama`=VALUES(`atasan_nama`), `atasan_nip`=VALUES(`atasan_nip`), `atasan_jabatan`=VALUES(`atasan_jabatan`), `dokumen_pdf`=VALUES(`dokumen_pdf`), `dokumen_pdf_data`=VALUES(`dokumen_pdf_data`), `status_atasan`=VALUES(`status_atasan`), `status_kepala`=VALUES(`status_kepala`), `status_akhir`=VALUES(`status_akhir`), `catatan_atasan`=VALUES(`catatan_atasan`), `catatan_kepala`=VALUES(`catatan_kepala`), `nomor_surat`=VALUES(`nomor_surat`), `tanggal_pengajuan`=VALUES(`tanggal_pengajuan`)");
+                mysqli_stmt_bind_param($stmt, 'iisssissssssssssssss', $id, $pegId, $jenis, $tglMulai, $tglSelesai, $lama, $alasan, $alamat, $atasanNama, $atasanNip, $atasanJabatan, $dokPdf, $dokPdfData, $stAtasan, $stKepala, $stAkhir, $catAtasan, $catKepala, $noSurat, $tglPengajuan);
                 if (mysqli_stmt_execute($stmt)) {
                     $keptCuti[] = $id;
                 }
             } else {
-                $stmt = mysqli_prepare($conn, "INSERT INTO `cuti_requests` (`pegawai_id`, `jenis_cuti`, `tanggal_mulai`, `tanggal_selesai`, `lama_hari_cuti`, `alasan`, `alamat_selama_cuti`, `dokumen_pdf`, `dokumen_pdf_data`, `status_atasan`, `status_kepala`, `status_akhir`, `catatan_atasan`, `catatan_kepala`, `nomor_surat`, `tanggal_pengajuan`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), ?)");
-                mysqli_stmt_bind_param($stmt, 'isssisssssssssss', $pegId, $jenis, $tglMulai, $tglSelesai, $lama, $alasan, $alamat, $dokPdf, $dokPdfData, $stAtasan, $stKepala, $stAkhir, $catAtasan, $catKepala, $noSurat, $tglPengajuan);
+                $stmt = mysqli_prepare($conn, "INSERT INTO `cuti_requests` (`pegawai_id`, `jenis_cuti`, `tanggal_mulai`, `tanggal_selesai`, `lama_hari_cuti`, `alasan`, `alamat_selama_cuti`, `atasan_nama`, `atasan_nip`, `atasan_jabatan`, `dokumen_pdf`, `dokumen_pdf_data`, `status_atasan`, `status_kepala`, `status_akhir`, `catatan_atasan`, `catatan_kepala`, `nomor_surat`, `tanggal_pengajuan`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), ?)");
+                mysqli_stmt_bind_param($stmt, 'isssissssssssssssss', $pegId, $jenis, $tglMulai, $tglSelesai, $lama, $alasan, $alamat, $atasanNama, $atasanNip, $atasanJabatan, $dokPdf, $dokPdfData, $stAtasan, $stKepala, $stAkhir, $catAtasan, $catKepala, $noSurat, $tglPengajuan);
                 if (mysqli_stmt_execute($stmt)) {
                     $newId = (int)mysqli_insert_id($conn);
                     if ($newId > 0) {

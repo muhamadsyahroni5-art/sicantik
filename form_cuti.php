@@ -22,11 +22,50 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($isOperator && (int)$peg['unit_kerja_id'] !== $userUnitId) {
         $error = 'Anda hanya dapat mengajukan cuti untuk pegawai di unit kerja Anda.';
     } else {
+        $atasanUnitId = (int)($_POST['atasan_unit_id'] ?? 0);
+        if ($atasanUnitId <= 0) {
+            $atasanUnitId = (int)($peg['unit_kerja_id'] ?? 0);
+        }
+        $atasanStmt = mysqli_prepare($conn, "SELECT pimpinan, nip_pimpinan, jabatan_pimpinan FROM unit_kerja WHERE id = ? LIMIT 1");
+        if ($atasanStmt) {
+            mysqli_stmt_bind_param($atasanStmt, 'i', $atasanUnitId);
+            mysqli_stmt_execute($atasanStmt);
+            $atasanData = mysqli_fetch_assoc(mysqli_stmt_get_result($atasanStmt));
+            mysqli_stmt_close($atasanStmt);
+        } else {
+            $atasanData = null;
+        }
+
+        $duplicateCheckFailed = false;
+        $duplicateStmt = mysqli_prepare($conn, "SELECT id FROM cuti_requests
+            WHERE pegawai_id = ? AND jenis_cuti = ? AND tanggal_mulai = ? AND tanggal_selesai = ?
+                AND status_akhir <> 'Ditolak'
+            LIMIT 1");
+        if ($duplicateStmt) {
+            mysqli_stmt_bind_param($duplicateStmt, 'isss', $pegawaiId, $jenisCuti, $tglMulai, $tglSelesai);
+            if (mysqli_stmt_execute($duplicateStmt)) {
+                $duplicateRequest = mysqli_fetch_assoc(mysqli_stmt_get_result($duplicateStmt));
+            } else {
+                $duplicateCheckFailed = true;
+                $duplicateRequest = null;
+            }
+            mysqli_stmt_close($duplicateStmt);
+        } else {
+            $duplicateCheckFailed = true;
+            $duplicateRequest = null;
+        }
+
         $exp = hitungMasaKerja((int)$peg['bulan_mulai_kerja'], (int)$peg['tahun_mulai_kerja']);
         $lamaHari = hitungHariKerja($tglMulai, $tglSelesai, $conn);
         $totalSct = (int)$peg['sctn2'] + (int)$peg['sctn1'] + (int)$peg['sctn'];
 
-        if (!$exp['isValidForLeave']) {
+        if (!$atasanData) {
+            $error = 'Silakan pilih atasan langsung dari data unit kerja.';
+        } elseif ($duplicateCheckFailed) {
+            $error = 'Pemeriksaan duplikasi usulan cuti gagal. Silakan coba kembali.';
+        } elseif ($duplicateRequest) {
+            $error = 'Usulan cuti dengan pegawai, jenis cuti, dan rentang tanggal yang sama sudah pernah diajukan.';
+        } elseif (!$exp['isValidForLeave']) {
             $error = 'Pegawai dengan masa kerja kurang dari 1 tahun belum berhak mengajukan cuti.';
         } elseif ($lamaHari <= 0) {
             $error = 'Tanggal cuti tidak valid atau lama hari kerja = 0.';
@@ -53,9 +92,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $tglPengajuan = date('Y-m-d');
-            $stmt = mysqli_prepare($conn, "INSERT INTO cuti_requests (pegawai_id, jenis_cuti, tanggal_mulai, tanggal_selesai, lama_hari_cuti, alasan, alamat_selama_cuti, dokumen_pdf, tanggal_pengajuan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
-            mysqli_stmt_bind_param($stmt, 'isssissss', $pegawaiId, $jenisCuti, $tglMulai, $tglSelesai, $lamaHari, $alasan, $alamat, $dokumenName, $tglPengajuan);
-            if (mysqli_stmt_execute($stmt)) {
+            $stmt = mysqli_prepare($conn, "INSERT INTO cuti_requests (pegawai_id, jenis_cuti, tanggal_mulai, tanggal_selesai, lama_hari_cuti, alasan, alamat_selama_cuti, atasan_nama, atasan_nip, atasan_jabatan, dokumen_pdf, tanggal_pengajuan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            if ($stmt) {
+                mysqli_stmt_bind_param($stmt, 'isssisssssss', $pegawaiId, $jenisCuti, $tglMulai, $tglSelesai, $lamaHari, $alasan, $alamat, $atasanData['pimpinan'], $atasanData['nip_pimpinan'], $atasanData['jabatan_pimpinan'], $dokumenName, $tglPengajuan);
+            }
+            if ($stmt && mysqli_stmt_execute($stmt)) {
                 header('Location: usulan_cuti.php?submitted=1');
                 exit;
             } else {
@@ -76,6 +117,12 @@ while ($r = mysqli_fetch_assoc($pegRes)) {
     $r['exp'] = hitungMasaKerja((int)$r['bulan_mulai_kerja'], (int)$r['tahun_mulai_kerja']);
     $r['no_wa_auto'] = $r['no_wa'] ?? ($r['no_hp'] ?? ($r['telepon'] ?? ($r['hp'] ?? '')));
     $pegawaiData[] = $r;
+}
+
+$unitAtasanRes = mysqli_query($conn, "SELECT id, nama_unit, pimpinan, nip_pimpinan, jabatan_pimpinan FROM unit_kerja ORDER BY nama_unit ASC");
+$unitAtasanList = [];
+while ($unitAtasanRes && ($unitAtasan = mysqli_fetch_assoc($unitAtasanRes))) {
+    $unitAtasanList[] = $unitAtasan;
 }
 
 $holRes = mysqli_query($conn, "SELECT tanggal FROM hari_libur");
@@ -148,8 +195,17 @@ include 'layout_header.php';
                     <input type="text" id="unitKerjaView" value="" readonly class="w-full px-3 py-2 rounded-xl border bg-gray-50 text-sm">
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold uppercase text-gray-600 mb-1">Nama &amp; NIP Atasan</label>
+                    <div class="flex items-center justify-between gap-2 mb-1">
+                        <label for="atasanNamaView" class="block text-xs font-semibold uppercase text-gray-600">Nama &amp; NIP Atasan</label>
+                        <button type="button" id="editAtasanButton" onclick="toggleAtasanChoices()" class="px-2 py-1 rounded-md border border-gray-300 bg-white hover:bg-gray-50 text-[10px] font-bold text-[#006838]" disabled>Edit</button>
+                    </div>
                     <input type="text" id="atasanNamaView" value="" readonly class="w-full px-3 py-2 rounded-xl border bg-gray-50 text-sm">
+                    <select id="atasanUnitSelect" name="atasan_unit_id" class="hidden mt-2 w-full px-3 py-2 rounded-xl border bg-white text-xs" disabled>
+                        <option value="">-- Pilih pejabat atasan --</option>
+                        <?php foreach ($unitAtasanList as $unitAtasan): ?>
+                            <option value="<?= (int)$unitAtasan['id'] ?>"><?= e($unitAtasan['pimpinan']) ?> | NIP. <?= e($unitAtasan['nip_pimpinan']) ?> | <?= e($unitAtasan['jabatan_pimpinan']) ?> (<?= e($unitAtasan['nama_unit']) ?>)</option>
+                        <?php endforeach; ?>
+                    </select>
                 </div>
                 <div>
                     <label class="block text-xs font-semibold uppercase text-gray-600 mb-1">Jabatan Atasan Langsung</label>
@@ -206,6 +262,7 @@ include 'layout_header.php';
 
 <script>
 const pegawaiList = <?= json_encode($pegawaiData, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+const unitAtasanList = <?= json_encode($unitAtasanList, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
 const holidayDates = new Set(<?= json_encode($holidayDates) ?>);
 const pnsJenis = ['Cuti Tahunan', 'Cuti Besar', 'Cuti Sakit', 'Cuti Melahirkan', 'Cuti Karena Alasan Penting', 'CLTN (Cuti Luar Tanggungan Negara)'];
 const pppkJenis = ['Cuti Tahunan', 'Cuti Sakit', 'Cuti Melahirkan', 'Cuti Bersama'];
@@ -216,6 +273,22 @@ const jenisSelect = document.getElementById('jenisCutiSelect');
 const searchInput = document.getElementById('pegawaiSearchInput');
 const searchResults = document.getElementById('pegawaiSearchResults');
 const clearSearchBtn = document.getElementById('clearPegawaiSearch');
+const atasanUnitSelect = document.getElementById('atasanUnitSelect');
+
+function updateAtasanFields(unitId) {
+    const unit = unitAtasanList.find(item => String(item.id) === String(unitId));
+    document.getElementById('atasanNamaView').value = unit && unit.pimpinan
+        ? `${unit.pimpinan} (NIP. ${unit.nip_pimpinan || '-'})`
+        : '-';
+    document.getElementById('atasanJabatanView').value = unit && unit.jabatan_pimpinan
+        ? unit.jabatan_pimpinan
+        : '-';
+}
+
+function toggleAtasanChoices() {
+    if (atasanUnitSelect.disabled) return;
+    atasanUnitSelect.classList.toggle('hidden');
+}
 
 function escapeHtml(str) {
     return String(str ?? '').replace(/[&<>"']/g, ch => ({
@@ -238,6 +311,10 @@ function clearPegawaiFields(clearSearch = false) {
     document.getElementById('unitKerjaView').value = '';
     document.getElementById('atasanNamaView').value = '';
     document.getElementById('atasanJabatanView').value = '';
+    atasanUnitSelect.value = '';
+    atasanUnitSelect.disabled = true;
+    atasanUnitSelect.classList.add('hidden');
+    document.getElementById('editAtasanButton').disabled = true;
     document.getElementById('sisaSctView').textContent = '';
     jenisSelect.innerHTML = '<option value="">-- Pilih Jenis Cuti --</option>';
 }
@@ -293,14 +370,20 @@ function selectPegawaiById(id) {
 
     document.getElementById('statusMasaKerja').value = `${p.status_pegawai} (${p.exp.years} Thn ${p.exp.months} Bln)`;
     document.getElementById('unitKerjaView').value = p.nama_unit || '-';
-    document.getElementById('atasanNamaView').value = p.pimpinan ? `${p.pimpinan} (NIP. ${p.nip_pimpinan})` : '-';
-    document.getElementById('atasanJabatanView').value = p.jabatan_pimpinan || '-';
+    const hasUnitLeader = unitAtasanList.some(item => String(item.id) === String(p.unit_kerja_id));
+    atasanUnitSelect.value = hasUnitLeader ? String(p.unit_kerja_id) : '';
+    atasanUnitSelect.disabled = !hasUnitLeader;
+    document.getElementById('editAtasanButton').disabled = !hasUnitLeader;
+    atasanUnitSelect.classList.add('hidden');
+    updateAtasanFields(atasanUnitSelect.value);
     const total = Number(p.sctn2) + Number(p.sctn1) + Number(p.sctn);
     document.getElementById('sisaSctView').textContent = `${total} Hari (N-2:${p.sctn2} | N-1:${p.sctn1} | N:${p.sctn})`;
 
     const list = p.status_pegawai === 'PPPK' ? pppkJenis : pnsJenis;
     jenisSelect.innerHTML = '<option value="">-- Pilih Jenis Cuti --</option>' + list.map(j => `<option value="${escapeHtml(j)}">${escapeHtml(j)}</option>`).join('');
 }
+
+atasanUnitSelect.addEventListener('change', () => updateAtasanFields(atasanUnitSelect.value));
 
 function hitungKerja() {
     const s = document.getElementById('tglMulai').value;

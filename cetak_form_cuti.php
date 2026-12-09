@@ -165,10 +165,10 @@ $yr = (int)date('Y');
             <tr>
                 <td colspan="4" class="border border-black p-1 text-right">
                     <div class="inline-block text-center w-72">
-                        <div class="font-bold"><?= e($cuti['jabatan_pimpinan'] ?: 'Atasan Langsung') ?></div>
+                        <div class="font-bold"><?= e($cuti['atasan_jabatan'] ?: ($cuti['jabatan_pimpinan'] ?: 'Atasan Langsung')) ?></div>
                         <div class="h-12"></div>
-                        <div class="font-bold underline"><?= e($cuti['pimpinan']) ?></div>
-                        <div class="font-mono">NIP. <?= e($cuti['nip_pimpinan']) ?></div>
+                        <div class="font-bold underline"><?= e($cuti['atasan_nama'] ?: $cuti['pimpinan']) ?></div>
+                        <div class="font-mono">NIP. <?= e($cuti['atasan_nip'] ?: $cuti['nip_pimpinan']) ?></div>
                     </div>
                 </td>
             </tr>
