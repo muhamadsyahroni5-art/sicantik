@@ -114,7 +114,7 @@ $logoKemenagSrc = file_exists(__DIR__ . '/assets/logo-kemenag.jpg')
         : (file_exists(__DIR__ . '/assets/logo-kemenag.png') ? 'assets/logo-kemenag.png' : 'logo-kemenag.png'));
 
 $penandatangan = getKepalaKantor($conn);
-if ($currentUser['role'] === 'operator') {
+if ($isRestricted) {
     foreach ($unitList as $u) {
         if ((int)$u['id'] === $userUnitId) {
             $penandatangan = $u;

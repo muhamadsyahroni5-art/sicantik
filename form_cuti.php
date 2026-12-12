@@ -252,7 +252,10 @@ include 'layout_header.php';
             </div>
         </div>
 
-        <div class="flex justify-end pt-4 border-t">
+        <div class="flex justify-end gap-3 pt-4 border-t">
+            <a href="index.php" class="inline-flex items-center px-6 py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold rounded-xl text-sm">
+                Batal
+            </a>
             <button type="submit" class="px-6 py-3 bg-[#006838] hover:bg-emerald-900 text-white font-bold rounded-xl text-sm shadow">
                 Ajukan Usulan Cuti
             </button>

@@ -32,6 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $catatan = trim($_POST['catatan'] ?? '');
         $allowedDecisions = ['Disetujui', 'Perubahan', 'Ditangguhkan', 'Ditolak'];
         $canAccessRequest = true;
+        $overlapRejected = false;
 
         if ($isRestricted) {
             $scopeStmt = mysqli_prepare($conn, "SELECT c.id FROM cuti_requests c
@@ -58,29 +59,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = $error ?: 'Usulan cuti tidak ditemukan atau berada di luar unit kerja yang dapat Anda proses.';
         } elseif (!in_array($keputusan, $allowedDecisions, true) || $cutiId <= 0) {
             $error = 'Data verifikasi tidak valid.';
-        } elseif ($keputusan === 'Disetujui') {
-            $duplicateStmt = mysqli_prepare($conn, "SELECT duplicate_request.id
+        } else {
+            $duplicateStmt = mysqli_prepare($conn, "SELECT previous_request.id
                 FROM cuti_requests current_request
-                JOIN cuti_requests duplicate_request
-                    ON duplicate_request.pegawai_id = current_request.pegawai_id
-                    AND duplicate_request.jenis_cuti = current_request.jenis_cuti
-                    AND duplicate_request.tanggal_mulai = current_request.tanggal_mulai
-                    AND duplicate_request.tanggal_selesai = current_request.tanggal_selesai
-                    AND duplicate_request.id <> current_request.id
-                    AND duplicate_request.status_akhir <> 'Ditolak'
+                JOIN cuti_requests previous_request
+                    ON previous_request.pegawai_id = current_request.pegawai_id
+                    AND previous_request.tanggal_mulai <= current_request.tanggal_selesai
+                    AND previous_request.tanggal_selesai >= current_request.tanggal_mulai
+                    AND previous_request.id <> current_request.id
                 WHERE current_request.id = ?
                 LIMIT 1");
             if (!$duplicateStmt) {
-                $error = 'Pemeriksaan duplikasi usulan cuti tidak dapat diproses.';
+                $error = 'Pemeriksaan jangka waktu usulan cuti tidak dapat diproses.';
             } else {
                 mysqli_stmt_bind_param($duplicateStmt, 'i', $cutiId);
                 if (!mysqli_stmt_execute($duplicateStmt)) {
-                    $error = 'Pemeriksaan duplikasi usulan cuti gagal. Silakan coba kembali.';
+                    $error = 'Pemeriksaan jangka waktu usulan cuti gagal. Silakan coba kembali.';
                 } else {
                     $duplicateResult = mysqli_stmt_get_result($duplicateStmt);
                     $duplicate = $duplicateResult ? mysqli_fetch_assoc($duplicateResult) : null;
                     if ($duplicate) {
-                        $error = 'Verifikasi ditolak: terdapat usulan aktif lain dengan pegawai, jenis cuti, dan rentang tanggal yang sama (ID usulan #' . (int)$duplicate['id'] . ').';
+                        $keputusan = 'Ditolak';
+                        $catatan = 'Jangka waktu usulan cuti pernah diusulkan.';
+                        $overlapRejected = true;
                     }
                 }
                 mysqli_stmt_close($duplicateStmt);
@@ -93,7 +94,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($stmt) {
                 mysqli_stmt_bind_param($stmt, 'sssi', $keputusan, $catatan, $statusAkhir, $cutiId);
                 if (mysqli_stmt_execute($stmt)) {
-                    $notice = 'Verifikasi Atasan Langsung berhasil disimpan.';
+                    $notice = $overlapRejected
+                        ? 'Usulan cuti ditolak otomatis karena jangka waktu tersebut pernah diusulkan.'
+                        : 'Verifikasi Atasan Langsung berhasil disimpan.';
                 } else {
                     $error = 'Gagal menyimpan verifikasi Atasan Langsung.';
                 }
@@ -270,7 +273,14 @@ $totalPages = max(1, (int)ceil($totalCuti / $perPage));
 if ($currentPage > $totalPages) $currentPage = $totalPages;
 $offset = ($currentPage - 1) * $perPage;
 
-$resCuti = mysqli_query($conn, "SELECT c.*, p.nama_lengkap, p.nip, p.jabatan, p.status_pegawai, p.no_wa, u.nama_unit
+$resCuti = mysqli_query($conn, "SELECT c.*, p.nama_lengkap, p.nip, p.jabatan, p.status_pegawai, p.no_wa, u.nama_unit,
+    EXISTS(
+        SELECT 1 FROM cuti_requests previous_request
+        WHERE previous_request.pegawai_id = c.pegawai_id
+            AND previous_request.id <> c.id
+            AND previous_request.tanggal_mulai <= c.tanggal_selesai
+            AND previous_request.tanggal_selesai >= c.tanggal_mulai
+    ) AS has_prior_overlap
     FROM cuti_requests c
     JOIN pegawai p ON c.pegawai_id = p.id
     LEFT JOIN unit_kerja u ON p.unit_kerja_id = u.id
@@ -430,7 +440,7 @@ include 'layout_header.php';
                                 <div class="flex min-w-[210px] flex-col items-center gap-2">
                                 <?php if (in_array($role, ['superadmin', 'admin'], true)): ?>
                                     <div class="flex flex-wrap justify-center gap-1.5">
-                                        <button type="button" onclick="openVerifyModal(<?= (int)$row['id'] ?>, 'verify_atasan', 'Verifikasi Atasan Langsung')" class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-bold text-[#006838] transition hover:bg-emerald-100">Verif Atasan</button>
+                                        <button type="button" onclick="openVerifyModal(<?= (int)$row['id'] ?>, 'verify_atasan', 'Verifikasi Atasan Langsung', <?= (int)$row['has_prior_overlap'] === 1 ? 'true' : 'false' ?>)" class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-bold text-[#006838] transition hover:bg-emerald-100">Verif Atasan</button>
                                         <?php if ($role === 'superadmin'): ?>
                                             <button type="button" onclick="openVerifyModal(<?= (int)$row['id'] ?>, 'verify_kepala', 'Verifikasi Kepala Kantor')" class="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] font-bold text-amber-800 transition hover:bg-amber-100">Verif Kepala</button>
                                         <?php endif; ?>
@@ -566,9 +576,12 @@ include 'layout_header.php';
         <form method="POST" class="p-6 space-y-4">
             <input type="hidden" name="action" id="verifyAction">
             <input type="hidden" name="cuti_id" id="verifyCutiId">
+            <div id="verifyOverlapNotice" class="hidden rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800">
+                Jangka waktu usulan cuti pernah diusulkan. Keputusan akan ditolak otomatis.
+            </div>
             <div>
                 <label class="block text-xs font-semibold uppercase text-gray-600 mb-1">Keputusan</label>
-                <select name="status_keputusan" class="w-full px-3 py-2 rounded-xl border text-sm font-bold bg-white">
+                <select id="verifyDecision" name="status_keputusan" class="w-full px-3 py-2 rounded-xl border text-sm font-bold bg-white">
                     <option value="Disetujui">Disetujui</option>
                     <option value="Perubahan">Perubahan</option>
                     <option value="Ditangguhkan">Ditangguhkan</option>
@@ -577,7 +590,7 @@ include 'layout_header.php';
             </div>
             <div>
                 <label class="block text-xs font-semibold uppercase text-gray-600 mb-1">Catatan</label>
-                <textarea name="catatan" rows="3" class="w-full px-3 py-2 rounded-xl border text-sm"></textarea>
+                <textarea id="verifyNote" name="catatan" rows="3" class="w-full px-3 py-2 rounded-xl border text-sm"></textarea>
             </div>
             <div class="flex justify-end gap-2 pt-2 border-t">
                 <button type="button" onclick="document.getElementById('verifyModal').classList.add('hidden')" class="px-4 py-2 bg-gray-100 rounded-xl text-xs font-bold">Batal</button>
@@ -669,10 +682,22 @@ function openCetakBlockedModal() {
     document.getElementById('cetakBlockedModal').classList.add('flex');
 }
 
-function openVerifyModal(cutiId, actionType, title) {
+function openVerifyModal(cutiId, actionType, title, hasPriorOverlap = false) {
+    const isDuplicatePeriod = actionType === 'verify_atasan' && hasPriorOverlap;
+    const decisionSelect = document.getElementById('verifyDecision');
+    const noteInput = document.getElementById('verifyNote');
+    const overlapNotice = document.getElementById('verifyOverlapNotice');
+
     document.getElementById('verifyCutiId').value = cutiId;
     document.getElementById('verifyAction').value = actionType;
     document.getElementById('verifyModalTitle').textContent = title;
+    decisionSelect.value = isDuplicatePeriod ? 'Ditolak' : 'Disetujui';
+    Array.from(decisionSelect.options).forEach(option => {
+        option.disabled = isDuplicatePeriod && option.value !== 'Ditolak';
+    });
+    noteInput.value = isDuplicatePeriod ? 'Jangka waktu usulan cuti pernah diusulkan.' : '';
+    noteInput.readOnly = isDuplicatePeriod;
+    overlapNotice.classList.toggle('hidden', !isDuplicatePeriod);
     document.getElementById('verifyModal').classList.remove('hidden');
 }
 

@@ -133,5 +133,75 @@
         document.getElementById('phpCreditsViewport')?.addEventListener('mouseenter', () => { phpCreditHovered = true; });
         document.getElementById('phpCreditsViewport')?.addEventListener('mouseleave', () => { phpCreditHovered = false; });
     </script>
+    <script>
+        (() => {
+            const idleTimeoutMs = 15 * 60 * 1000;
+            const activitySyncIntervalMs = 5 * 1000;
+            const activityStorageKey = 'sicantik_last_activity';
+            let idleTimer;
+            let lastActivitySyncAt = 0;
+            let lastActivityBroadcastAt = 0;
+            let storageErrorReported = false;
+            const syncActivity = () => {
+                const now = Date.now();
+                if (now - lastActivitySyncAt < activitySyncIntervalMs) return;
+                lastActivitySyncAt = now;
+                fetch('session_activity.php', {
+                    method: 'POST',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                    credentials: 'same-origin',
+                    cache: 'no-store'
+                }).then(response => {
+                    if (response.status === 401) {
+                        window.location.replace('login.php?timeout=1');
+                    } else if (!response.ok && response.status !== 204) {
+                        console.error('Gagal memperbarui aktivitas sesi.');
+                    }
+                }).catch(error => {
+                    console.error('Gagal memperbarui aktivitas sesi:', error);
+                });
+            };
+            const armIdleTimer = lastActivityAt => {
+                window.clearTimeout(idleTimer);
+                const remainingMs = idleTimeoutMs - (Date.now() - lastActivityAt);
+                if (remainingMs <= 0) {
+                    window.location.replace('logout.php?timeout=1');
+                    return;
+                }
+                idleTimer = window.setTimeout(() => {
+                    window.location.replace('logout.php?timeout=1');
+                }, remainingMs);
+            };
+            const markActivity = () => {
+                const now = Date.now();
+                armIdleTimer(now);
+                if (now - lastActivityBroadcastAt >= 1000) {
+                    lastActivityBroadcastAt = now;
+                    try {
+                        window.localStorage.setItem(activityStorageKey, String(now));
+                    } catch (error) {
+                        if (!storageErrorReported) {
+                            console.error('Gagal menyinkronkan aktivitas antar-tab:', error);
+                            storageErrorReported = true;
+                        }
+                    }
+                }
+                syncActivity();
+            };
+
+            window.addEventListener('storage', event => {
+                if (event.key !== activityStorageKey || !event.newValue) return;
+                const lastActivityAt = Number(event.newValue);
+                if (Number.isFinite(lastActivityAt) && lastActivityAt > 0) {
+                    armIdleTimer(lastActivityAt);
+                }
+            });
+
+            ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'click', 'input', 'change'].forEach(eventName => {
+                document.addEventListener(eventName, markActivity, { passive: true });
+            });
+            markActivity();
+        })();
+    </script>
 </body>
 </html>

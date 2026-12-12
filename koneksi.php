@@ -4,14 +4,7 @@
  * Kompatibel dengan Laragon & XAMPP (PHP 7.4 - 8.3 & MySQL 5.7/8.0 / MariaDB)
  * Otomatis membuat database, tabel, dan data awal jika belum tersedia.
  */
-if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
-    $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-        || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https')
-        || (isset($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443);
-    ini_set('session.cookie_secure', $isHttps ? '1' : '0');
-    ini_set('session.cookie_httponly', '1');
-    session_start();
-}
+require_once __DIR__ . '/session_bootstrap.php';
 
 mysqli_report(MYSQLI_REPORT_OFF);
 
@@ -310,6 +303,17 @@ function requireAuth(): array {
         header('Location: login.php');
         exit;
     }
+
+    $idleTimeoutSeconds = 15 * 60;
+    $lastActivity = (int)($_SESSION['last_activity'] ?? time());
+    if (time() - $lastActivity >= $idleTimeoutSeconds) {
+        session_unset();
+        session_destroy();
+        header('Location: login.php?timeout=1');
+        exit;
+    }
+
+    $_SESSION['last_activity'] = time();
     $user = $_SESSION['user'];
     $user['unit_kerja_id'] = $user['unit_kerja_id'] ?? null;
     return $user;

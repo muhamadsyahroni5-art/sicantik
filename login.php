@@ -7,6 +7,7 @@ if (isset($_SESSION['user'])) {
 }
 
 $error = '';
+$sessionExpired = isset($_GET['timeout']) && $_GET['timeout'] === '1';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $loginInput = trim($_POST['login_input'] ?? '');
     $password = $_POST['password'] ?? '';
@@ -19,6 +20,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($user && ($password === $user['password'] || password_verify($password, $user['password']))) {
         $_SESSION['user'] = $user;
+        $_SESSION['last_activity'] = time();
         header('Location: index.php');
         exit;
     } else {
@@ -73,6 +75,11 @@ foreach ($loginBgCandidates as $cand) {
         </div>
 
         <form method="POST" class="p-8 space-y-4">
+            <?php if ($sessionExpired): ?>
+                <div class="bg-amber-50 border border-amber-200 text-amber-800 text-xs p-3 rounded-xl font-medium">
+                    Sesi Anda berakhir karena tidak ada aktivitas selama 15 menit. Silakan masuk kembali.
+                </div>
+            <?php endif; ?>
             <?php if ($error): ?>
                 <div class="bg-rose-50 border border-rose-200 text-rose-700 text-xs p-3 rounded-xl font-medium">
                     <?= e($error) ?>

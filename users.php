@@ -6,6 +6,7 @@ $activePage = 'users';
 $notice = '';
 $error = '';
 $isAdmin = ($currentUser['role'] === 'admin');
+$isSuperAdmin = ($currentUser['role'] === 'superadmin');
 $userUnitId = (int)$currentUser['unit_kerja_id'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -33,12 +34,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $unitId = $unitIdRaw > 0 ? $unitIdRaw : null;
         $role = $_POST['role'] ?? 'operator';
 
-        if (!$nama || !$username || !$nip || !$password) {
-            $error = 'Nama, Username, NIP, dan Password wajib diisi.';
+        if (!$nama || !$nip || !$password || ($isSuperAdmin && !$username)) {
+            $error = $isSuperAdmin
+                ? 'Nama, Username, NIP, dan Password wajib diisi.'
+                : 'Nama, NIP, dan Password wajib diisi.';
         } elseif ($id > 0) {
             if ($isAdmin) {
-                $stmt = mysqli_prepare($conn, "UPDATE users SET nama_lengkap=?, username=?, nip=?, password=?, jabatan=?, no_wa=? WHERE id=? AND unit_kerja_id=?");
-                mysqli_stmt_bind_param($stmt, 'ssssssii', $nama, $username, $nip, $password, $jabatan, $noWa, $id, $userUnitId);
+                $stmt = mysqli_prepare($conn, "UPDATE users SET nama_lengkap=?, nip=?, password=?, jabatan=?, no_wa=? WHERE id=? AND unit_kerja_id=?");
+                mysqli_stmt_bind_param($stmt, 'sssssii', $nama, $nip, $password, $jabatan, $noWa, $id, $userUnitId);
                 if (mysqli_stmt_execute($stmt)) {
                     $notice = 'Data user unit kerja Anda berhasil diperbarui.';
                 } else {
@@ -247,7 +250,7 @@ include 'layout_header.php';
     </div>
 
     <!-- Modal Tambah / Edit Akun User -->
-    <div id="userModal" class="fixed inset-0 z-50 <?= $isUserModalOpen ? 'flex' : 'hidden' ?> items-center justify-center bg-black/50 backdrop-blur-[1px] p-4 overflow-y-auto" onclick="if(event.target === this) closeUserModal()">
+    <div id="userModal" role="dialog" aria-modal="true" aria-labelledby="userModalTitle" tabindex="-1" class="fixed inset-0 z-50 <?= $isUserModalOpen ? 'flex' : 'hidden' ?> items-center justify-center <?= $editUser ? 'bg-gray-100' : 'bg-black/50 backdrop-blur-[1px]' ?> p-4 overflow-y-auto">
         <div class="w-full max-w-lg bg-white rounded-2xl shadow-2xl overflow-hidden my-auto">
             <!-- Header Hijau dengan Aksen Garis Bawah Kuning -->
             <div class="bg-[#006838] px-6 py-4 flex items-center justify-between border-b-2 border-amber-400">
@@ -267,7 +270,7 @@ include 'layout_header.php';
                 <input type="hidden" name="id" id="user_id" value="<?= (int)($editUser['id'] ?? 0) ?>">
 
                 <!-- Filter Search Data Pegawai (Otomatis Mengisi Nama, NIP, Jabatan, Unit Kerja, No. WA) -->
-                <div id="pegawaiSearchSection" class="relative bg-emerald-50/70 border border-emerald-200 rounded-xl p-3.5">
+                <div id="pegawaiSearchSection" class="<?= $editUser ? 'hidden' : '' ?> relative bg-emerald-50/70 border border-emerald-200 rounded-xl p-3.5">
                     <label for="pegawaiSearchInput" class="block text-[11px] font-bold uppercase tracking-wider text-[#006838] mb-1.5">
                         CARI DATA PEGAWAI (NAMA / NIP)
                     </label>
@@ -315,9 +318,13 @@ include 'layout_header.php';
                             name="username"
                             required
                             value="<?= e($editUser['username'] ?? '') ?>"
+                            <?= $isAdmin ? 'readonly' : '' ?>
                             placeholder="Contoh: sitiaminah"
                             class="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#006838] focus:ring-2 focus:ring-emerald-500/20"
                         >
+                        <?php if ($isAdmin): ?>
+                            <p class="text-[11px] text-gray-500 mt-1">Username hanya dapat diubah oleh Super Admin.</p>
+                        <?php endif; ?>
                     </div>
                     <div>
                         <label for="user_password" class="block text-[11px] font-bold uppercase tracking-wider text-gray-600 mb-1.5">PASSWORD</label>
@@ -457,6 +464,9 @@ include 'layout_header.php';
     const pegSearchInput = document.getElementById('pegawaiSearchInput');
     const pegSearchResults = document.getElementById('pegawaiSearchResults');
     const clearPegSearchBtn = document.getElementById('clearPegawaiSearchBtn');
+    const isEditingUserPage = <?= $editUser ? 'true' : 'false' ?>;
+    let previousFocusedElement = null;
+    let previousBodyOverflow = '';
 
     function escapeHtml(str) {
         return String(str ?? '').replace(/[&<>"']/g, ch => ({
@@ -590,16 +600,49 @@ include 'layout_header.php';
 
         modal.classList.remove('hidden');
         modal.classList.add('flex');
+        setUserModalActive(true);
         setTimeout(() => {
             if (!data && pegSearchInput) pegSearchInput.focus();
             else document.getElementById('user_nama').focus();
         }, 50);
     }
 
+    function setUserModalActive(active) {
+        const modal = document.getElementById('userModal');
+        const pageContent = modal.parentElement;
+
+        if (active) {
+            previousFocusedElement = document.activeElement;
+            previousBodyOverflow = document.body.style.overflow;
+            document.body.style.overflow = 'hidden';
+        } else {
+            document.body.style.overflow = previousBodyOverflow;
+        }
+
+        Array.from(pageContent.children).forEach(child => {
+            if (child === modal) return;
+            if (active) {
+                child.setAttribute('inert', '');
+                child.setAttribute('aria-hidden', 'true');
+                child.classList.add('pointer-events-none');
+            } else {
+                child.removeAttribute('inert');
+                child.removeAttribute('aria-hidden');
+                child.classList.remove('pointer-events-none');
+            }
+        });
+
+        if (!active && previousFocusedElement && typeof previousFocusedElement.focus === 'function') {
+            previousFocusedElement.focus();
+            previousFocusedElement = null;
+        }
+    }
+
     function closeUserModal() {
         const modal = document.getElementById('userModal');
         modal.classList.add('hidden');
         modal.classList.remove('flex');
+        setUserModalActive(false);
         if (pegSearchResults) pegSearchResults.classList.add('hidden');
         if (window.location.search.includes('edit=')) {
             window.history.replaceState({}, '', 'users.php');
@@ -620,10 +663,37 @@ include 'layout_header.php';
     }
 
     document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape') {
+        const modal = document.getElementById('userModal');
+        const modalIsOpen = modal && !modal.classList.contains('hidden');
+        if (e.key === 'Escape' && modalIsOpen && !isEditingUserPage) {
             closeUserModal();
+            return;
+        }
+
+        if (e.key === 'Tab' && modalIsOpen) {
+            const focusableElements = modal.querySelectorAll('button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])');
+            if (focusableElements.length === 0) {
+                e.preventDefault();
+                modal.focus();
+                return;
+            }
+
+            const firstElement = focusableElements[0];
+            const lastElement = focusableElements[focusableElements.length - 1];
+            if (e.shiftKey && document.activeElement === firstElement) {
+                e.preventDefault();
+                lastElement.focus();
+            } else if (!e.shiftKey && document.activeElement === lastElement) {
+                e.preventDefault();
+                firstElement.focus();
+            }
         }
     });
+
+    if (isEditingUserPage) {
+        setUserModalActive(true);
+        window.setTimeout(() => document.getElementById('user_nama').focus(), 50);
+    }
 
     updateWaPreview();
     </script>

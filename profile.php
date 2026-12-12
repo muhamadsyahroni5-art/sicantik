@@ -6,18 +6,23 @@ $activePage = 'profile';
 $notice = '';
 $error = '';
 $role = $currentUser['role'];
+$isSuperAdmin = ($role === 'superadmin');
+$canEditProfile = in_array($role, ['admin', 'superadmin'], true);
 $userId = (int)$currentUser['id'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'update_profile') {
-    if ($role !== 'admin') {
-        $error = 'Hanya Admin yang dapat mengubah username dan password dari halaman profile.';
+    if (!$canEditProfile) {
+        $error = 'Anda tidak memiliki izin untuk mengubah profile dari halaman ini.';
     } else {
-        $username = trim($_POST['username'] ?? '');
+        $username = $isSuperAdmin
+            ? trim($_POST['username'] ?? '')
+            : (string)$currentUser['username'];
+        $usernameChanged = $isSuperAdmin && $username !== (string)$currentUser['username'];
         $currentPassword = $_POST['current_password'] ?? '';
         $newPassword = $_POST['password'] ?? '';
         $confirmPassword = $_POST['password_confirmation'] ?? '';
 
-        if ($username === '' || strlen($username) > 60) {
+        if ($isSuperAdmin && ($username === '' || strlen($username) > 60)) {
             $error = 'Username wajib diisi dan maksimal 60 karakter.';
         } elseif ($newPassword !== '' && strlen($newPassword) < 8) {
             $error = 'Password baru minimal 8 karakter.';
@@ -40,44 +45,63 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'updat
                 if (!$passwordMatches) {
                     $error = 'Password lama tidak sesuai.';
                 } else {
-                    $checkStmt = mysqli_prepare($conn, "SELECT id FROM users WHERE username=? AND id<>? LIMIT 1");
-                    if (!$checkStmt) {
-                        $error = 'Tidak dapat memeriksa ketersediaan username.';
-                    } else {
-                        mysqli_stmt_bind_param($checkStmt, 'si', $username, $userId);
-                        mysqli_stmt_execute($checkStmt);
-                        $duplicateUser = mysqli_fetch_assoc(mysqli_stmt_get_result($checkStmt));
+                    $duplicateUser = null;
+                    if ($usernameChanged) {
+                        $checkStmt = mysqli_prepare($conn, "SELECT id FROM users WHERE username=? AND id<>? LIMIT 1");
+                        if (!$checkStmt) {
+                            $error = 'Tidak dapat memeriksa ketersediaan username.';
+                        } else {
+                            mysqli_stmt_bind_param($checkStmt, 'si', $username, $userId);
+                            mysqli_stmt_execute($checkStmt);
+                            $duplicateUser = mysqli_fetch_assoc(mysqli_stmt_get_result($checkStmt));
+                        }
+                    }
 
+                    if ($error === '') {
                         if ($duplicateUser) {
                             $error = 'Username sudah digunakan oleh akun lain.';
-                        } else {
-                            if ($newPassword !== '') {
+                        } elseif ($newPassword !== '') {
+                            if ($isSuperAdmin) {
                                 $passwordHash = password_hash($newPassword, PASSWORD_DEFAULT);
                                 $updateStmt = mysqli_prepare($conn, "UPDATE users SET username=?, password=? WHERE id=?");
                                 if ($updateStmt) {
                                     mysqli_stmt_bind_param($updateStmt, 'ssi', $username, $passwordHash, $userId);
                                 }
                             } else {
-                                $passwordHash = null;
-                                $updateStmt = mysqli_prepare($conn, "UPDATE users SET username=? WHERE id=?");
+                                $passwordHash = password_hash($newPassword, PASSWORD_DEFAULT);
+                                $updateStmt = mysqli_prepare($conn, "UPDATE users SET password=? WHERE id=?");
                                 if ($updateStmt) {
-                                    mysqli_stmt_bind_param($updateStmt, 'si', $username, $userId);
+                                    mysqli_stmt_bind_param($updateStmt, 'si', $passwordHash, $userId);
                                 }
                             }
-
+                            if (!$updateStmt) {
+                                $error = 'Tidak dapat menyiapkan perubahan profile.';
+                            } elseif (mysqli_stmt_execute($updateStmt)) {
+                                if ($isSuperAdmin && $usernameChanged) {
+                                    $_SESSION['user']['username'] = $username;
+                                }
+                                $_SESSION['user']['password'] = $passwordHash;
+                                $notice = $isSuperAdmin && $usernameChanged
+                                    ? 'Username dan password profile berhasil diperbarui.'
+                                    : 'Password profile berhasil diperbarui.';
+                            } else {
+                                $error = 'Gagal menyimpan perubahan profile.';
+                            }
+                        } elseif ($isSuperAdmin) {
+                            $updateStmt = mysqli_prepare($conn, "UPDATE users SET username=? WHERE id=?");
+                            if ($updateStmt) {
+                                mysqli_stmt_bind_param($updateStmt, 'si', $username, $userId);
+                            }
                             if (!$updateStmt) {
                                 $error = 'Tidak dapat menyiapkan perubahan profile.';
                             } elseif (mysqli_stmt_execute($updateStmt)) {
                                 $_SESSION['user']['username'] = $username;
-                                if ($passwordHash !== null) {
-                                    $_SESSION['user']['password'] = $passwordHash;
-                                }
-                                $notice = $newPassword !== ''
-                                    ? 'Username dan password profile berhasil diperbarui.'
-                                    : 'Username profile berhasil diperbarui.';
+                                $notice = 'Username profile berhasil diperbarui.';
                             } else {
                                 $error = 'Gagal menyimpan perubahan profile.';
                             }
+                        } else {
+                            $notice = 'Tidak ada perubahan yang perlu disimpan.';
                         }
                     }
                 }
@@ -139,8 +163,8 @@ include 'layout_header.php';
                     <p class="text-sm text-emerald-100 mt-0.5"><?= e($roleLabels[$profile['role']] ?? ucfirst($profile['role'])) ?></p>
                 </div>
             </div>
-            <?php if ($role === 'admin'): ?>
-                <button type="button" onclick="openProfileEditModal()" class="px-4 py-2 bg-white text-[#006838] hover:bg-emerald-50 rounded-xl text-xs font-bold shadow-sm shrink-0">Edit Username / Password</button>
+            <?php if ($canEditProfile): ?>
+                <button type="button" onclick="openProfileEditModal()" class="px-4 py-2 bg-white text-[#006838] hover:bg-emerald-50 rounded-xl text-xs font-bold shadow-sm shrink-0"><?= $isSuperAdmin ? 'Edit Username / Password' : 'Ubah Password' ?></button>
             <?php endif; ?>
         </div>
 
@@ -184,18 +208,21 @@ include 'layout_header.php';
         </div>
     </div>
 </div>
-<?php if ($role === 'admin'): ?>
+<?php if ($canEditProfile): ?>
 <div id="profileEditModal" class="hidden fixed inset-0 z-50 bg-black/60 items-center justify-center p-4 overflow-y-auto">
     <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden my-auto">
         <div class="bg-[#006838] text-white px-6 py-4 flex items-center justify-between border-b-4 border-[#D4AF37]">
-            <h3 class="font-bold text-base">Edit Akun Admin</h3>
+            <h3 class="font-bold text-base"><?= $isSuperAdmin ? 'Edit Akun Super Admin' : 'Ubah Password Admin' ?></h3>
             <button type="button" onclick="closeProfileEditModal()" class="text-white font-bold text-xl" aria-label="Tutup">&times;</button>
         </div>
         <form method="POST" class="p-6 space-y-4">
             <input type="hidden" name="action" value="update_profile">
             <div>
                 <label for="profileUsername" class="block text-xs font-semibold uppercase text-gray-600 mb-1">Username</label>
-                <input id="profileUsername" type="text" name="username" required maxlength="60" value="<?= e($profile['username']) ?>" autocomplete="username" class="w-full px-3 py-2.5 rounded-xl border text-sm">
+                <input id="profileUsername" type="text" name="username" required maxlength="60" value="<?= e($profile['username']) ?>" <?= $isSuperAdmin ? '' : 'readonly' ?> autocomplete="username" class="w-full px-3 py-2.5 rounded-xl border text-sm">
+                <?php if (!$isSuperAdmin): ?>
+                    <p class="text-[11px] text-gray-500 mt-1">Username hanya dapat diubah oleh Super Admin.</p>
+                <?php endif; ?>
             </div>
             <div>
                 <label for="profileCurrentPassword" class="block text-xs font-semibold uppercase text-gray-600 mb-1">Password Lama (Verifikasi)</label>
